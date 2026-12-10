@@ -52,7 +52,7 @@ cp .env.local.example .env.local   # 填写 TeamID、Bundle 前缀、手机 UDID
 1. 设置、通用、VPN 与设备管理里信任你的开发者证书
 2. 设置、通用、键盘里添加 CapsKeyboard，并打开“允许完全访问”
 3. 打开一次 CapsVoice，允许“本地网络”权限（后备路径要用）
-4. 在任意输入框切到 CapsKeyboard，点麦克风说话，再点一次结束。第一次会弹麦克风和本地网络授权，都允许
+4. 在任意输入框切到 CapsKeyboard，点麦克风说话，松开结束（按住说话）。第一次会弹麦克风和本地网络授权，都允许
 
 ## 已知限制
 
@@ -69,7 +69,7 @@ cp .env.local.example .env.local   # 填写 TeamID、Bundle 前缀、手机 UDID
 - [ ] 热词和替换词
 - [ ] 集成 Rime 拼音（评估中）
 - [ ] 服务端地址在 App 内设置
-- [ ] 按住说话
+- [x] 按住说话（对讲机模式）
 - [ ] 每 7 天自动重签
 
 ## 反馈

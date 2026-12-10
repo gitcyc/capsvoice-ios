@@ -17,14 +17,18 @@ class KeyboardViewController: UIInputViewController {
     var taskID = ""
     var timeStart = 0.0
     var micOpened = false
+    var pressing = false
+    var releasePending = false   // 后备模式下，开始请求还没返回就松手
+    let haptic = UIImpactFeedbackGenerator(style: .medium)
 
     override func viewDidLoad() {
         super.viewDidLoad()
         log.numberOfLines = 0
         log.font = .systemFont(ofSize: 12)
-        log.text = hasFullAccess ? "点麦克风开始说话，再点一次结束" : "请在设置里给 CapsKeyboard 打开“允许完全访问”"
+        log.text = hasFullAccess ? "按住麦克风说话，松开结束" : "请在设置里给 CapsKeyboard 打开“允许完全访问”"
         mic.titleLabel?.font = .systemFont(ofSize: 22, weight: .semibold)
-        mic.addTarget(self, action: #selector(micTap), for: .touchUpInside)
+        mic.addTarget(self, action: #selector(pressDown), for: .touchDown)
+        mic.addTarget(self, action: #selector(pressUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         setIdle()
         func btn(_ t: String, _ a: Selector) -> UIButton {
             let b = UIButton(type: .system); b.setTitle(t, for: .normal)
@@ -62,7 +66,8 @@ class KeyboardViewController: UIInputViewController {
     func setIdle() {
         mode = .idle
         mic.isEnabled = true
-        mic.setTitle("🎤 点击开始说话", for: .normal)
+        mic.setTitle("🎤 按住说话", for: .normal)
+        mic.backgroundColor = .clear
     }
 
     func say(_ s: String) {
@@ -78,12 +83,25 @@ class KeyboardViewController: UIInputViewController {
         d?.set(Array(arr.suffix(30)), forKey: "kblog")
     }
 
-    @objc func micTap() {
+    @objc func pressDown() {
         guard hasFullAccess else { log.text = "请在设置里给 CapsKeyboard 打开“允许完全访问”"; return }
+        guard mode == .idle else { return }
+        pressing = true
+        releasePending = false
+        haptic.impactOccurred()
+        mic.backgroundColor = UIColor.systemRed.withAlphaComponent(0.25)
+        startWeb()
+    }
+
+    @objc func pressUp() {
+        guard pressing else { return }
+        pressing = false
+        mic.backgroundColor = .clear
+        haptic.impactOccurred(intensity: 0.5)
         switch mode {
-        case .idle: startWeb()
         case .web: stopWeb()
         case .app: stopApp()
+        case .idle: releasePending = true   // 正在切换到后备模式
         case .waiting: break
         }
     }
@@ -99,7 +117,7 @@ class KeyboardViewController: UIInputViewController {
         ws = t
         t.resume()
         receive(t)
-        mic.setTitle("⏹ 说完了，点这里", for: .normal)
+        mic.setTitle("🔴 正在听…松开结束", for: .normal)
         say("正在听…")
         webMic?.start()
         // 3 秒内网页没打开麦克风，就改走主 App 后备方案
@@ -191,10 +209,12 @@ class KeyboardViewController: UIInputViewController {
         call("/start", timeout: 3) { j, _ in
             if let j, (j["ok"] as? Bool) == true {
                 self.mode = .app
-                self.mic.setTitle("⏹ 说完了，点这里", for: .normal)
+                if self.releasePending || !self.pressing { self.releasePending = false; self.stopApp(); return }
+                self.mic.setTitle("🔴 正在听…松开结束", for: .normal)
                 self.say("正在听（主 App 录音）…")
             } else if j == nil {
-                self.say("正在打开 CapsVoice…\n启动后点左上角返回，再点一次麦克风")
+                self.releasePending = false
+                self.say("正在打开 CapsVoice…\n启动后点左上角返回，再按住麦克风说话")
                 self.openMainApp()
             } else { self.say((j?["error"] as? String) ?? "启动失败") }
         }
