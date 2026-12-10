@@ -7,6 +7,15 @@ class KeyboardViewController: UIInputViewController {
     let mic = UIButton(type: .system)
     var recording = false
 
+    // 实验：键盘内听写
+    let serverURL = URL(string: "ws://192.168.0.39:6016")!
+    var webMic: WebMic?
+    var kbWS: URLSessionWebSocketTask?
+    var kbTask = ""
+    var kbStart = 0.0
+    var kbRec = false
+    let exp = UIButton(type: .system)
+
     override func viewDidLoad() {
         super.viewDidLoad()
         log.numberOfLines = 0
@@ -21,7 +30,10 @@ class KeyboardViewController: UIInputViewController {
         }
         let row = UIStackView(arrangedSubviews: [btn("🌐", #selector(globe)), btn("一键自检", #selector(selfTest)), btn("⌫", #selector(backspace)), btn("↵", #selector(newline))])
         row.distribution = .fillEqually
-        let stack = UIStackView(arrangedSubviews: [mic, row, log])
+        exp.setTitle("🧪 键盘内听写（不跳 App）", for: .normal)
+        exp.titleLabel?.font = .systemFont(ofSize: 18, weight: .semibold)
+        exp.addTarget(self, action: #selector(expTap), for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [exp, mic, row, log])
         stack.axis = .vertical; stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
@@ -29,8 +41,9 @@ class KeyboardViewController: UIInputViewController {
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
             stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            mic.heightAnchor.constraint(equalToConstant: 80),
-            view.heightAnchor.constraint(equalToConstant: 300)])
+            mic.heightAnchor.constraint(equalToConstant: 56),
+            exp.heightAnchor.constraint(equalToConstant: 48),
+            view.heightAnchor.constraint(equalToConstant: 320)])
     }
 
     func call(_ path: String, timeout: TimeInterval, _ done: @escaping ([String: Any]?, String?) -> Void) {
@@ -99,6 +112,78 @@ class KeyboardViewController: UIInputViewController {
                     if text.isEmpty { self.log.text = "没有识别到语音" }
                     else { self.textDocumentProxy.insertText(text); self.log.text = "已插入" }
                 } else { self.log.text = (j?["error"] as? String) ?? e ?? "识别失败" }
+            }
+        }
+    }
+
+    func say(_ s: String) {
+        gLog("[实验] " + s)
+        DispatchQueue.main.async { self.log.text = s }
+    }
+
+    func kbSend(_ b64: String, final: Bool) {
+        guard let t = kbWS else { return }
+        let msg: [String: Any] = ["task_id": kbTask, "source": "mic", "data": b64, "is_final": final,
+            "time_start": kbStart, "seg_duration": 60, "seg_overlap": 4, "context": "", "language": "auto"]
+        guard let j = try? JSONSerialization.data(withJSONObject: msg), let s = String(data: j, encoding: .utf8) else { return }
+        t.send(.string(s)) { e in if let e { self.say("发送失败: \((e as NSError).code) \(e.localizedDescription)") } }
+    }
+
+    @objc func expTap() {
+        if !kbRec {
+            if webMic == nil {
+                let w = WebMic()
+                w.onLog = { [weak self] s in self?.say(s) }
+                w.onChunk = { [weak self] b in self?.kbSend(b, final: false) }
+                view.addSubview(w.web)
+                webMic = w
+            }
+            kbTask = UUID().uuidString
+            kbStart = Date().timeIntervalSince1970
+            let t = URLSession.shared.webSocketTask(with: serverURL, protocols: ["binary"])
+            kbWS = t
+            t.resume()
+            kbReceive(t)
+            kbRec = true
+            exp.setTitle("⏹ 说完了（实验）", for: .normal)
+            say("开始…")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.webMic?.start() }
+        } else {
+            kbRec = false
+            exp.isEnabled = false
+            exp.setTitle("识别中…", for: .normal)
+            webMic?.stop {
+                self.kbSend("", final: true)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                if !self.exp.isEnabled { self.exp.isEnabled = true; self.exp.setTitle("🧪 键盘内听写（不跳 App）", for: .normal); self.say("等待结果超时") }
+            }
+        }
+    }
+
+    func kbReceive(_ t: URLSessionWebSocketTask) {
+        t.receive { [weak self] r in
+            guard let self else { return }
+            switch r {
+            case .success(let m):
+                var s: String?
+                if case .string(let x) = m { s = x } else if case .data(let d) = m { s = String(data: d, encoding: .utf8) }
+                if let s, let d = s.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                   (j["task_id"] as? String) == self.kbTask, (j["is_final"] as? Bool) == true {
+                    var out = (j["text"] as? String) ?? ""
+                    while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
+                    DispatchQueue.main.async {
+                        if out.isEmpty { self.say("没有识别到语音") } else { self.textDocumentProxy.insertText(out); self.say("已插入（键盘内听写）: \(out)") }
+                        self.exp.isEnabled = true; self.exp.setTitle("🧪 键盘内听写（不跳 App）", for: .normal)
+                    }
+                    t.cancel(with: .normalClosure, reason: nil)
+                    return
+                }
+                self.kbReceive(t)
+            case .failure(let e):
+                let ns = e as NSError
+                self.say("连接 AI01 出错: \(ns.domain) \(ns.code) \(ns.localizedDescription)")
+                DispatchQueue.main.async { self.kbRec = false; self.exp.isEnabled = true; self.exp.setTitle("🧪 键盘内听写（不跳 App）", for: .normal) }
             }
         }
     }

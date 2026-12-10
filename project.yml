@@ -48,6 +48,8 @@ targets:
       path: Keyboard/Info.plist
       properties:
         CFBundleDisplayName: CapsKeyboard
+        NSMicrophoneUsageDescription: 用于在键盘里直接语音输入
+        NSLocalNetworkUsageDescription: 用于连接家里的语音识别服务器
         AppGroupID: "group.${BUNDLE_PREFIX}.capsvoice"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
