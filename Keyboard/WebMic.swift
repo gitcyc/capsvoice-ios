@@ -31,9 +31,9 @@ final class WebMic: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigation
         decisionHandler(.grant)
     }
 
-    func start() { web.evaluateJavaScript("startMic()") { _, e in if let e { self.onLog?("JS 出错: \(e.localizedDescription)") } } }
+    func start() { web.evaluateJavaScript("startMic(); null") { _, e in if let e { self.onLog?("JS 出错: \(e.localizedDescription)") } } }
     func stop(_ done: @escaping () -> Void) {
-        web.evaluateJavaScript("stopMic()") { _, _ in done() }
+        web.evaluateJavaScript("stopMic(); null") { _, _ in done() }
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {

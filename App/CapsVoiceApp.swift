@@ -56,6 +56,7 @@ final class Dictation: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         t.resume()
         receiveLoop(t)
         recording = true
+        DispatchQueue.main.async { Audio.shared.touch() }
         setStatus("开始录音，连接 AI01")
         return nil
     }
@@ -206,6 +207,25 @@ final class Audio: ObservableObject {
     private var hbTimer: Timer?
     private var lastLog = ""
     var isRunning: Bool { engine.isRunning }
+    private var idleWork: DispatchWorkItem?
+
+    // 后备录音空闲 5 分钟自动关闭
+    func touch() {
+        idleWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.log("空闲 5 分钟，关闭后备录音"); self?.stopAll() }
+        idleWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: w)
+    }
+
+    func stopAll() {
+        wanted = false
+        idleWork?.cancel()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        log("后备录音已关闭")
+        objectWillChange.send()
+    }
 
     func log(_ s: String) {
         if s == lastLog { return }
@@ -259,6 +279,8 @@ final class Audio: ObservableObject {
                     self.engine.prepare()
                     try self.engine.start()
                     self.log("录音会话运行中")
+                    self.touch()
+                    self.objectWillChange.send()
                 } catch { self.log("启动失败: \(error)") }
             }
         }
@@ -318,13 +340,16 @@ struct CapsVoiceApp: App {
     var body: some Scene {
         WindowGroup {
             VStack(alignment: .leading, spacing: 14) {
-                Text("CapsVoice M1").font(.title2).bold()
+                Text("CapsVoice").font(.title2).bold()
                 Text("回环服务: \(server.status)  请求 \(server.hits) 次").font(.footnote)
                 Text("录音会话: \(audio.status)").font(.footnote)
                 Text("识别状态: \(dict.status)").font(.footnote)
                 Text("最近结果: \(dict.lastText)").font(.body)
                 Button("测试连接 AI01") { dict.probe() }
-                Text("打开后会自动启动回环服务和录音会话。回到备忘录，用 CapsKeyboard 的麦克风按钮说话。").font(.caption).foregroundStyle(.secondary)
+                Button(audio.isRunning ? "停止后备录音" : "开启后备录音（键盘内听写不可用时）") {
+                    if audio.isRunning { audio.stopAll() } else { audio.start() }
+                }
+                Text("平时不需要打开本 App：键盘会自己录音并连接服务端。只有键盘内听写不可用时，才由本 App 后备录音（空闲 5 分钟自动关闭）。").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
             .padding()
@@ -336,7 +361,6 @@ struct CapsVoiceApp: App {
             .onAppear {
                 if let d = UserDefaults(suiteName: groupID) { d.set("app wrote \(Date())", forKey: "msg") }
                 server.start()
-                audio.start()
                 dict.probe()
             }
         }
