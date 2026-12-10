@@ -44,6 +44,36 @@ class KeyboardViewController: UIInputViewController {
         }.resume()
     }
 
+    func gLog(_ s: String) {
+        let d = UserDefaults(suiteName: groupID)
+        var arr = d?.stringArray(forKey: "kblog") ?? []
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        arr.append("\(f.string(from: Date())) \(s)")
+        d?.set(Array(arr.suffix(30)), forKey: "kblog")
+    }
+
+    // 键盘扩展没有 UIApplication.shared，沿响应链找到 UIApplication 再打开 URL
+    func openMainApp() {
+        guard let url = URL(string: "capsvoice://start") else { return }
+        gLog("尝试拉起主App")
+        var r: UIResponder? = self
+        while let n = r {
+            if let app = n as? UIApplication {
+                gLog("响应链里找到 UIApplication，调用 open")
+                app.open(url, options: [:]) { ok in
+                    self.gLog("open 回调 ok=\(ok)")
+                    DispatchQueue.main.async {
+                        if !ok { self.log.text = "没能打开 CapsVoice，请手动打开" }
+                    }
+                }
+                return
+            }
+            r = n.next
+        }
+        gLog("响应链里没有 UIApplication")
+        log.text = "找不到可用的打开方式，请手动打开 CapsVoice"
+    }
+
     @objc func micTap() {
         if !recording {
             log.text = "启动中…"
@@ -52,6 +82,9 @@ class KeyboardViewController: UIInputViewController {
                     self.recording = true
                     self.mic.setTitle("⏹ 说完了，点这里", for: .normal)
                     self.log.text = "录音中…说完再点一次"
+                } else if j == nil {
+                    self.log.text = "主 App 没在运行，正在打开 CapsVoice…\n启动后返回这里，再点一次麦克风"
+                    self.openMainApp()
                 } else { self.log.text = (j?["error"] as? String) ?? e ?? "启动失败" }
             }
         } else {

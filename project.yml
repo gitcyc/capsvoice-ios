@@ -26,6 +26,9 @@ targets:
         NSMicrophoneUsageDescription: 用于语音输入
         NSLocalNetworkUsageDescription: 用于连接家里的语音识别服务器
         UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: capsvoice
+            CFBundleURLSchemes: [capsvoice]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:

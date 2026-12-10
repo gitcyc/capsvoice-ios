@@ -11,7 +11,7 @@ func appLog(_ s: String) {
     var arr = d?.stringArray(forKey: "audiolog") ?? []
     let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
     arr.append("\(f.string(from: Date())) \(s)")
-    d?.set(Array(arr.suffix(10)), forKey: "audiolog")
+    d?.set(Array(arr.suffix(40)), forKey: "audiolog")
 }
 
 // MARK: - 语音识别（WebSocket 客户端 + 重采样）
@@ -67,14 +67,20 @@ final class Dictation: NSObject, ObservableObject, URLSessionWebSocketDelegate {
         probeTask = t
         t.resume()
         t.receive { [weak self] r in
-            if case .failure(let e) = r {
-                let ns = e as NSError
-                self?.setStatus("探测失败: \(ns.domain) \(ns.code) \(ns.localizedDescription)")
+            DispatchQueue.main.async {
+                guard let self, self.probeTask === t else { return }   // 已主动关闭则忽略
+                if case .failure(let e) = r {
+                    let ns = e as NSError
+                    self.setStatus("探测失败: \(ns.domain) \(ns.code) \(ns.localizedDescription)")
+                }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            self?.probeTask?.cancel(with: .normalClosure, reason: nil)
-            self?.probeTask = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            if let self, self.probeTask === t {
+                self.probeTask = nil
+                t.cancel(with: .normalClosure, reason: nil)
+                self.setStatus("探测超时，AI01 没有响应")
+            }
         }
     }
     private var probeTask: URLSessionWebSocketTask?
@@ -180,6 +186,10 @@ final class Dictation: NSObject, ObservableObject, URLSessionWebSocketDelegate {
 
     func urlSession(_ s: URLSession, webSocketTask t: URLSessionWebSocketTask, didOpenWithProtocol p: String?) {
         setStatus("AI01 已连接")
+        if probeTask === t {   // 探测任务：连上就算成功，立刻关闭
+            probeTask = nil
+            t.cancel(with: .normalClosure, reason: nil)
+        }
     }
     func urlSession(_ s: URLSession, webSocketTask t: URLSessionWebSocketTask, didCloseWith c: URLSessionWebSocketTask.CloseCode, reason: Data?) {
         setStatus("连接关闭 code=\(c.rawValue)")
@@ -318,6 +328,11 @@ struct CapsVoiceApp: App {
                 Spacer()
             }
             .padding()
+            .onOpenURL { _ in
+                appLog("被键盘拉起")
+                server.start()
+                audio.start()
+            }
             .onAppear {
                 if let d = UserDefaults(suiteName: groupID) { d.set("app wrote \(Date())", forKey: "msg") }
                 server.start()
