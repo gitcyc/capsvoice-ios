@@ -183,16 +183,20 @@ final class PinyinKeyboardView: UIView {
             bottom(.toNumbers, "123")
         case .numbers:
             row(chars("1234567890"), 0, side, k, letters: false)
-            row(["-", "/", "：", "；", "（", "）", "¥", "@", "“", "”"], 1, side, k, letters: false)
+            // 中文用中文标点；英文与苹果英文键盘一致
+            row(chinese ? ["-", "/", "：", "；", "（", "）", "¥", "@", "“", "”"]
+                        : ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""], 1, side, k, letters: false)
             add(.toSymbols, side, fw, 2, "#+=", true)
-            punct(["。", "，", "、", "？", "！"])
+            punct(chinese ? ["。", "，", "、", "？", "！"] : [".", ",", "?", "!", "'"])
             add(.backspace, W - side - fw, fw, 2, "sf:delete.left", true)
             bottom(.toLetters, chinese ? "拼音" : "ABC")
         case .symbols:
-            row(["【", "】", "｛", "｝", "#", "%", "^", "*", "+", "="], 0, side, k, letters: false)
-            row(["_", "—", "\\", "｜", "～", "《", "》", "$", "&", "·"], 1, side, k, letters: false)
+            row(chinese ? ["【", "】", "｛", "｝", "#", "%", "^", "*", "+", "="]
+                        : ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="], 0, side, k, letters: false)
+            row(chinese ? ["_", "—", "\\", "｜", "～", "《", "》", "$", "&", "·"]
+                        : ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"], 1, side, k, letters: false)
             add(.toNumbers, side, fw, 2, "123", true)
-            punct(["…", "，", "^_^", "？", "！"])
+            punct(chinese ? ["…", "，", "^_^", "？", "！"] : [".", ",", "?", "!", "'"])
             add(.backspace, W - side - fw, fw, 2, "sf:delete.left", true)
             bottom(.toLetters, chinese ? "拼音" : "ABC")
         }
