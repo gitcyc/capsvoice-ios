@@ -175,6 +175,7 @@ final class App: NSObject, NSApplicationDelegate {
     var holding = false
     var cancelled = false
     var downAt = Date()
+    var maxLevel: Float = 0
     let statusLine = NSMenuItem(title: "按住右 Option 说话", action: nil, keyEquivalent: "")
     let syncLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
@@ -281,7 +282,8 @@ final class App: NSObject, NSApplicationDelegate {
         let t = URLSession.shared.webSocketTask(with: serverURL, protocols: ["binary"])
         ws = t; t.resume(); receive(t)
         rec.onChunk = { [weak self] s in self?.send(s, final: false) }
-        rec.onLevel = { [weak self] l in DispatchQueue.main.async { self?.hud.level(l) } }
+        maxLevel = 0
+        rec.onLevel = { [weak self] l in DispatchQueue.main.async { self?.maxLevel = max(self?.maxLevel ?? 0, l); self?.hud.level(l) } }
         do { try rec.start() } catch {
             holding = false; ws?.cancel(); ws = nil
             statusLine.title = "麦克风打不开：\(error.localizedDescription)"; return
@@ -296,6 +298,10 @@ final class App: NSObject, NSApplicationDelegate {
         setIcon(false)
         if cancelled || Date().timeIntervalSince(downAt) < 0.3 {
             ws?.cancel(with: .normalClosure, reason: nil); ws = nil; hud.hide(); return
+        }
+        if maxLevel < 0.003 {
+            ws?.cancel(with: .normalClosure, reason: nil); ws = nil; hud.hide()
+            statusLine.title = "没听到声音"; return
         }
         hud.show("识别中…")
         send([], final: true)
@@ -346,6 +352,7 @@ final class App: NSObject, NSApplicationDelegate {
         ws = nil; hud.hide()
         var out = Hotwords.applyRules(text)
         while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
+        if Hotwords.isEcho(text, context: context) { out = "" }
         guard !out.isEmpty else { statusLine.title = "没有识别到语音"; return }
         statusLine.title = "最近：" + String(out.prefix(30))
         paste(out)

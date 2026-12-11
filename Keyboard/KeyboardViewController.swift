@@ -301,7 +301,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             if s.hasPrefix("getUserMedia 失败") { DispatchQueue.main.async { self?.webFailed(s) } }
         }
         w.onChunk = { [weak self] b in self?.send(b, final: false) }
-        w.onLevel = { [weak self] v in DispatchQueue.main.async { self?.overlay.push(level: CGFloat(v)) } }
+        w.onLevel = { [weak self] v in DispatchQueue.main.async { self?.maxLevel = max(self?.maxLevel ?? 0, v); self?.overlay.push(level: CGFloat(v)) } }
         view.addSubview(w.web)
         webMic = w
     }
@@ -389,6 +389,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         taskID = UUID().uuidString
         timeStart = Date().timeIntervalSince1970
         hotContext = Hotwords.context()
+        maxLevel = 0
         let t = URLSession.shared.webSocketTask(with: serverURL, protocols: ["binary"])
         ws = t
         t.resume()
@@ -425,6 +426,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     }
 
     var hotContext = ""
+    var maxLevel = 0.0
 
     func send(_ b64: String, final: Bool) {
         guard let t = ws else { return }
@@ -463,8 +465,10 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     func finish(text: String) {
         overlay.hide()
         if cancelled { cancelled = false; ws = nil; setIdle(); return }
+        gLog(String(format: "最大音量 %.4f", maxLevel))
         var out = Hotwords.applyRules(text)
         while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
+        if Hotwords.isEcho(text, context: hotContext) { gLog("结果是热词复读，已丢弃"); out = "" }
         if out.isEmpty { say("没有识别到语音") } else { textDocumentProxy.insertText(out); gLog("已插入") }
         ws = nil
         setIdle()

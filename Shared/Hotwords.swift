@@ -86,7 +86,7 @@ enum Hotwords {
     }
 
     // 交给模型的提示词：每行第一个词，最多 maxChars 字
-    static func context(maxChars: Int = 1500) -> String {
+    static func context(maxChars: Int = 1000) -> String {
         var out: [String] = [], n = 0
         for w in words() {
             if n + w.word.count + 2 > maxChars { break }
@@ -129,4 +129,16 @@ enum Hotwords {
     }
 
     static func applyRules(_ text: String) -> String { apply(text) }
+
+    // 没说话时，模型会把交给它的热词提示原样「念」出来。
+    // 结果里连续出现 3 个以上热词、且热词占了一半以上，就当作复读丢掉。
+    static func isEcho(_ text: String, context: String) -> Bool {
+        guard !context.isEmpty else { return false }
+        let set = Set(context.components(separatedBy: ", ").map { $0.lowercased() })
+        let tokens = text.components(separatedBy: CharacterSet(charactersIn: ",，、;；。.!！?？ \n"))
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+        guard !tokens.isEmpty else { return false }
+        let hit = tokens.filter { set.contains($0) }.count
+        return hit >= 3 && hit * 2 >= tokens.count
+    }
 }

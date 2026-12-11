@@ -158,7 +158,8 @@ final class Dictation: NSObject, ObservableObject, URLSessionWebSocketDelegate {
                    let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                    (j["task_id"] as? String) == self.taskID,
                    (j["is_final"] as? Bool) == true {
-                    var out = Hotwords.applyRules((j["text"] as? String) ?? "")
+                    let raw = (j["text"] as? String) ?? ""
+                    var out = Hotwords.isEcho(raw, context: Hotwords.context()) ? "" : Hotwords.applyRules(raw)
                     while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
                     DispatchQueue.main.async {
                         self.lastText = out
