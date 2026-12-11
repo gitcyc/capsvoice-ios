@@ -6,7 +6,13 @@ enum KeyKind: Equatable {
 }
 enum KBPage { case letters, numbers, symbols }
 
-protocol PinyinKeyboardDelegate: AnyObject { func keyFired(_ k: KeyKind) }
+protocol PinyinKeyboardDelegate: AnyObject {
+    func keyFired(_ k: KeyKind)
+    // 长按空格说话
+    func voiceBegin()
+    func voiceMove(_ p: CGPoint)      // 手指位置（本视图坐标）
+    func voiceEnd(cancelled: Bool)
+}
 
 struct KBKey { let kind: KeyKind; let frame: CGRect; let row: Int; let title: String; let functional: Bool }
 
@@ -19,6 +25,11 @@ final class PinyinKeyboardView: UIView {
     var returnBlue = false { didSet { if returnBlue != oldValue { rebuild() } } }
     // 网址栏、邮箱等输入框：系统键盘底排在空格和换行之间多出 "."（或 "@"、"."）
     var bottomExtras: [String] = [] { didSet { if bottomExtras != oldValue { rebuild() } } }
+    // 说话时空格键变红（不重建布局，以免打断正在按着的手指）
+    var talking = false { didSet { if let i = keys.firstIndex(where: { $0.kind == .space }), i < caps.count { caps[i].backgroundColor = keyColor(keys[i], pressed: false) } } }
+    private var longTimer: Timer?
+    private var longFired = false
+    private var voiceTouch: ObjectIdentifier?
 
     // ---- 尺寸（集中在这里，方便对照系统键盘微调）----
     // 以下数值量自 iPhone 15 Pro Max 系统拼音键盘截图（iOS 27.2，430pt 宽）
@@ -61,6 +72,7 @@ final class PinyinKeyboardView: UIView {
 
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
     private func keyColor(_ k: KBKey, pressed: Bool) -> UIColor {
+        if k.kind == .space && talking { return .systemRed }
         if case .ret = k.kind, returnBlue { return pressed ? fnColor : .systemBlue }
         // 深色模式：iOS 27 系统键盘所有按键同一个深灰（RGB 67，截图实测），按下变亮
         if dark { return pressed || (k.kind == .shift && shift) ? darkPressed : darkKey }
@@ -76,7 +88,8 @@ final class PinyinKeyboardView: UIView {
     func rebuild() {
         caps.forEach { $0.removeFromSuperview() }
         caps = []
-        active.removeAll(); hidePopup(); stopRepeat()
+        if voiceTouch == nil { active.removeAll() }
+        hidePopup(); stopRepeat()
         let W = bounds.width
         guard W > 0 else { return }
         keys = layout(W)
@@ -205,12 +218,26 @@ final class PinyinKeyboardView: UIView {
     override func touchesBegan(_ ts: Set<UITouch>, with e: UIEvent?) {
         for t in ts {
             // 快速连打：新手指按下时，先把还没松开的字母键打出去
-            let pending = active.filter { !firesOnDown(keys[$0.value].kind) }
+            let pending = active.filter { let k = keys[$0.value].kind; return !firesOnDown(k) && k != .space && k != .toNumbers }
             for (id, j) in pending { active[id] = nil; unpress(j); fire(j) }
+            guard voiceTouch == nil else { continue }          // 说话时不接受别的按键
             guard let i = keyIndex(at: t.location(in: self)) else { continue }
             active[ObjectIdentifier(t)] = i
             press(i)
             tick.impactOccurred(intensity: 0.5)
+            let kind = keys[i].kind
+            if kind == .space || kind == .toNumbers {
+                longFired = false
+                longTimer?.invalidate()
+                let id = ObjectIdentifier(t)
+                longTimer = Timer.scheduledTimer(withTimeInterval: kind == .space ? 0.3 : 0.45, repeats: false) { [weak self] _ in
+                    guard let self, self.active[id] == i else { return }
+                    self.longFired = true
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    if kind == .space { self.voiceTouch = id; self.delegate?.voiceBegin() }
+                    else { self.delegate?.keyFired(.mode) }       // 长按 123 切中/英
+                }
+            }
             if firesOnDown(keys[i].kind) {
                 let kind = keys[i].kind
                 if kind == .backspace { fire(i); startRepeat() }
@@ -222,6 +249,7 @@ final class PinyinKeyboardView: UIView {
     override func touchesMoved(_ ts: Set<UITouch>, with e: UIEvent?) {
         for t in ts {
             let id = ObjectIdentifier(t)
+            if id == voiceTouch { delegate?.voiceMove(t.location(in: self)); continue }
             guard let i = active[id], isTyping(keys[i].kind),
                   let n = keyIndex(at: t.location(in: self)), n != i, isTyping(keys[n].kind) else { continue }
             unpress(i); active[id] = n; press(n)
@@ -230,16 +258,24 @@ final class PinyinKeyboardView: UIView {
 
     override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) {
         for t in ts {
-            guard let i = active.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            let id = ObjectIdentifier(t)
+            guard let i = active.removeValue(forKey: id) else { continue }
             unpress(i)
-            if keys[i].kind == .backspace { stopRepeat() } else { fire(i) }
+            let kind = keys[i].kind
+            if kind == .space || kind == .toNumbers { longTimer?.invalidate() }
+            if id == voiceTouch { voiceTouch = nil; delegate?.voiceEnd(cancelled: false); continue }
+            if (kind == .space || kind == .toNumbers) && longFired { longFired = false; continue }
+            if kind == .backspace { stopRepeat() } else { fire(i) }
         }
     }
 
     override func touchesCancelled(_ ts: Set<UITouch>, with e: UIEvent?) {
         for t in ts {
-            if let i = active.removeValue(forKey: ObjectIdentifier(t)) { unpress(i) }
+            let id = ObjectIdentifier(t)
+            if let i = active.removeValue(forKey: id) { unpress(i) }
+            if id == voiceTouch { voiceTouch = nil; delegate?.voiceEnd(cancelled: true) }
         }
+        longTimer?.invalidate(); longFired = false
         stopRepeat()
     }
 

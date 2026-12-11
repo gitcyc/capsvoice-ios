@@ -100,7 +100,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             modeBtn.widthAnchor.constraint(equalToConstant: 44),
             preeditLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10),
             preeditLabel.topAnchor.constraint(equalTo: bar.topAnchor, constant: 1),
-            candScroll.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 6),
+            candScroll.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 4),
             candScroll.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -6),
             candScroll.topAnchor.constraint(equalTo: bar.topAnchor, constant: -6),
             candScroll.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: 2),
@@ -109,7 +109,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             candStack.topAnchor.constraint(equalTo: candScroll.contentLayoutGuide.topAnchor),
             candStack.bottomAnchor.constraint(equalTo: candScroll.contentLayoutGuide.bottomAnchor),
             candStack.heightAnchor.constraint(equalTo: candScroll.frameLayoutGuide.heightAnchor),
-            log.leadingAnchor.constraint(equalTo: mic.trailingAnchor, constant: 8),
+            log.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
             log.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8),
             log.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
         ])
@@ -176,8 +176,8 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         }
         justCommitted = false
         preeditLabel.isHidden = true
-        mic.isHidden = composing || predicting
-        modeBtn.isHidden = composing || predicting
+        mic.isHidden = true        // 改为长按空格说话
+        modeBtn.isHidden = true    // 改为长按 123 切中/英
         candScroll.isHidden = !(composing || predicting)
         log.isHidden = composing || predicting
         candStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -247,6 +247,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             if composing { rimeKey(0xff0d) }
             chinese.toggle(); kb.chinese = chinese
             modeBtn.setTitle(chinese ? "中/英" : "英/中", for: .normal)
+            say(chinese ? "中文" : "英文")
         }
     }
 
@@ -309,6 +310,25 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         startWeb()
     }
 
+    func voiceBegin() {
+        if predicting { RimeEngine.shared.clear(); refreshUI() }
+        pressDown()
+        kb.talking = pressing
+    }
+    func voiceMove(_ p: CGPoint) {
+        guard pressing else { return }
+        let inCancel = p.y + kb.frame.minY < -20     // 手指滑出键盘上方
+        if inCancel != overlay.cancelling {
+            overlay.setCancel(inCancel)
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+    }
+    func voiceEnd(cancelled: Bool) {
+        kb.talking = false
+        if cancelled { overlay.setCancel(true) }
+        pressUp()
+    }
+
     @objc func dragged(_ c: UIControl, _ e: UIEvent) {
         guard pressing, let t = e.allTouches?.first else { return }
         let p = t.location(in: view)
@@ -325,7 +345,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         haptic.impactOccurred(intensity: 0.5)
         mic.backgroundColor = idleTalkColor
         mic.setImage(waveIcon(talkIconColor, size: 16), for: .normal)
-        if overlay.cancelling || Date().timeIntervalSince(pressStart) < 0.35 { cancelVoice(); return }
+        if overlay.cancelling || Date().timeIntervalSince(pressStart) < 0.3 { cancelVoice(); return }
         overlay.recognizing()
         switch mode {
         case .web: stopWeb()
