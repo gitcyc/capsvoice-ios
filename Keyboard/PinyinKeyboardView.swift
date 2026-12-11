@@ -60,10 +60,14 @@ final class PinyinKeyboardView: UIView {
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
     private func keyColor(_ k: KBKey, pressed: Bool) -> UIColor {
         if case .ret = k.kind, returnBlue { return pressed ? fnColor : .systemBlue }
+        // 深色模式：iOS 27 系统键盘所有按键同一个深灰（RGB 67，截图实测），按下变亮
+        if dark { return pressed || (k.kind == .shift && shift) ? darkPressed : darkKey }
         if case .shift = k.kind, shift { return letterColor }
         let fn = k.functional
         return (fn != pressed) ? fnColor : letterColor
     }
+    private let darkKey = UIColor(white: 67.0 / 255, alpha: 1)
+    private let darkPressed = UIColor(white: 0.42, alpha: 1)
     private var letterColor: UIColor { dark ? UIColor(white: 0.42, alpha: 1) : .white }
     private var fnColor: UIColor { dark ? UIColor(white: 0.27, alpha: 1) : UIColor(red: 0.67, green: 0.69, blue: 0.73, alpha: 1) }
 
@@ -240,7 +244,7 @@ final class PinyinKeyboardView: UIView {
         var x = k.frame.midX - w / 2
         x = max(1, min(bounds.width - w - 1, x))
         popup.frame = CGRect(x: x, y: k.frame.minY - h - 4, width: w, height: h)
-        popup.backgroundColor = letterColor
+        popup.backgroundColor = dark ? darkPressed : letterColor
         popupLabel.frame = popup.bounds
         popupLabel.textColor = dark ? .white : .black
         popupLabel.text = k.title
