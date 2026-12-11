@@ -84,11 +84,11 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             kb.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             kb.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             mic.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
-            mic.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: -2),
-            mic.widthAnchor.constraint(equalToConstant: 30),
-            mic.heightAnchor.constraint(equalToConstant: 30),
+            mic.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: 1),   // 不能超出键盘顶边
+            mic.widthAnchor.constraint(equalToConstant: 28),
+            mic.heightAnchor.constraint(equalToConstant: 28),
             modeBtn.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
-            modeBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: -2),
+            modeBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: 1),
             modeBtn.widthAnchor.constraint(equalToConstant: 44),
             preeditLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10),
             preeditLabel.topAnchor.constraint(equalTo: bar.topAnchor, constant: 1),
@@ -245,7 +245,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         mic.accessibilityLabel = "按住说话"
         mic.setImage(waveIcon(.white), for: .normal)
         mic.backgroundColor = traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor(white: 0.45, alpha: 1)
-        mic.layer.cornerRadius = 15
+        mic.layer.cornerRadius = 14
     }
 
     func say(_ s: String) {
