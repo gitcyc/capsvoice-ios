@@ -15,6 +15,13 @@ func waveIcon(_ color: UIColor, size: CGFloat = 18) -> UIImage {
     }.withRenderingMode(.alwaysOriginal)
 }
 
+// 按住说话按钮：看起来是候选栏里的胶囊，可按范围比看到的大一圈
+final class TalkButton: UIButton {
+    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -14, dy: -10).contains(p)
+    }
+}
+
 class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     // 候选栏
     let bar = UIView()
@@ -22,7 +29,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     let preeditLabel = UILabel()
     let candScroll = UIScrollView()
     let candStack = UIStackView()
-    let mic = UIButton(type: .system)
+    let mic = TalkButton(type: .custom)
     let modeBtn = UIButton(type: .system)
     let barH: CGFloat = 25.67   // 量自系统键盘（17 Pro Max）：面板顶边到第一排键顶与系统一致
     // 键盘
@@ -85,7 +92,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             kb.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             mic.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
             mic.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: 1),   // 不能超出键盘顶边
-            mic.widthAnchor.constraint(equalToConstant: 24),
+            mic.widthAnchor.constraint(equalToConstant: 88),
             mic.heightAnchor.constraint(equalToConstant: 24),
             modeBtn.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
             modeBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: 1),
@@ -243,7 +250,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         mic.isEnabled = true
         mic.setTitle(nil, for: .normal)
         mic.accessibilityLabel = "按住说话"
-        mic.setImage(waveIcon(.white, size: 16), for: .normal)
+        mic.setImage(waveIcon(UIColor(red: 0x8C / 255.0, green: 0xC7 / 255.0, blue: 0xB5 / 255.0, alpha: 1), size: 16), for: .normal)   // 青瓷 #8CC7B5
         mic.backgroundColor = traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor(white: 0.45, alpha: 1)
         mic.layer.cornerRadius = 12
     }
@@ -288,6 +295,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         haptic.impactOccurred()
         overlay.show()
         mic.backgroundColor = .systemRed
+        mic.setImage(waveIcon(.white, size: 16), for: .normal)
         startWeb()
     }
 
