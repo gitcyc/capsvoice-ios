@@ -82,7 +82,89 @@ final class HUD {
     func hide() { panel.orderOut(nil); bar.frame.size.width = 0 }
 }
 
+// 权限引导：列出两项权限和状态，点按钮申请；都授权后自动关闭
+final class PermissionWindow: NSObject {
+    let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 250), styleMask: [.titled, .closable],
+                       backing: .buffered, defer: false)
+    let micState = NSTextField(labelWithString: "")
+    let axState = NSTextField(labelWithString: "")
+    let micBtn = NSButton(title: "", target: nil, action: nil)
+    let axBtn = NSButton(title: "", target: nil, action: nil)
+    var timer: Timer?
+    var onAllGranted: (() -> Void)?
+
+    static var micOK: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
+    static var axOK: Bool { AXIsProcessTrusted() }
+
+    override init() {
+        super.init()
+        win.title = "CapsVoice 需要两项权限"
+        win.isReleasedWhenClosed = false
+        let v = NSView(frame: win.contentRect(forFrameRect: win.frame))
+        let intro = NSTextField(wrappingLabelWithString: "按住右 Option 说话、松开出字，需要下面两项权限。点按钮后按系统提示允许即可，这个窗口会自动刷新。")
+        intro.frame = NSRect(x: 20, y: 180, width: 420, height: 50)
+        v.addSubview(intro)
+        func row(_ y: CGFloat, _ title: String, _ detail: String, _ state: NSTextField, _ btn: NSButton, _ sel: Selector) {
+            let t = NSTextField(labelWithString: title); t.font = .boldSystemFont(ofSize: 13); t.frame = NSRect(x: 20, y: y + 22, width: 220, height: 18)
+            let d = NSTextField(labelWithString: detail); d.textColor = .secondaryLabelColor; d.font = .systemFont(ofSize: 11); d.frame = NSRect(x: 20, y: y + 4, width: 260, height: 16)
+            state.frame = NSRect(x: 250, y: y + 22, width: 80, height: 18)
+            btn.frame = NSRect(x: 320, y: y + 10, width: 120, height: 30); btn.bezelStyle = .rounded
+            btn.target = self; btn.action = sel
+            [t, d, state, btn].forEach { v.addSubview($0) }
+        }
+        row(110, "麦克风", "录下你说的话", micState, micBtn, #selector(askMic))
+        row(50, "辅助功能", "监听右 Option，并把文字粘贴进当前窗口", axState, axBtn, #selector(askAX))
+        let done = NSButton(title: "稍后再说", target: self, action: #selector(close)); done.frame = NSRect(x: 340, y: 10, width: 100, height: 30); done.bezelStyle = .rounded
+        v.addSubview(done)
+        win.contentView = v
+    }
+
+    func show() {
+        refresh()
+        win.center()
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+    }
+
+    func refresh() {
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        micState.stringValue = mic == .authorized ? "✅ 已允许" : (mic == .notDetermined ? "未申请" : "❌ 被拒绝")
+        micBtn.title = mic == .authorized ? "已完成" : (mic == .notDetermined ? "申请权限" : "打开系统设置")
+        micBtn.isEnabled = mic != .authorized
+        let ax = Self.axOK
+        axState.stringValue = ax ? "✅ 已允许" : "未允许"
+        axBtn.title = ax ? "已完成" : "去允许"
+        axBtn.isEnabled = !ax
+        if mic == .authorized && ax {
+            timer?.invalidate(); timer = nil
+            onAllGranted?()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.win.orderOut(nil) }
+        }
+    }
+
+    @objc func askMic() {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { self.refresh() } }
+        } else {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        }
+    }
+
+    @objc func askAX() {
+        // 系统会弹窗并把 CapsVoice 加进「辅助功能」列表，用户打开开关即可
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(opts)
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    @objc func close() { timer?.invalidate(); timer = nil; win.orderOut(nil) }
+}
+
 final class App: NSObject, NSApplicationDelegate {
+    let perm = PermissionWindow()
+    var monitorsOn = false
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let hud = HUD()
     let rec = Recorder()
@@ -103,9 +185,21 @@ final class App: NSObject, NSApplicationDelegate {
         }
         setIcon(false)
         buildMenu()
-        AVCaptureDevice.requestAccess(for: .audio) { _ in }
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        if !AXIsProcessTrustedWithOptions(opts) { statusLine.title = "请在 系统设置 › 隐私与安全性 › 辅助功能 里允许 CapsVoice" }
+        perm.onAllGranted = { [weak self] in self?.startMonitors() }
+        if PermissionWindow.micOK && PermissionWindow.axOK { startMonitors() } else {
+            statusLine.title = "还缺权限：点「权限设置…」"
+            perm.show()
+        }
+        WebDAVSync.shared.autoSync()
+        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in WebDAVSync.shared.autoSync() }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.syncLine.title = "热词同步：" + WebDAVSync.shared.status }
+    }
+
+    // 辅助功能授权之后才能监听全局按键，所以授权后再装
+    func startMonitors() {
+        guard !monitorsOn else { return }
+        monitorsOn = true
+        statusLine.title = "按住右 Option 说话"
         NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] e in self?.flags(e) }
         NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in self?.flags(e); return e }
         // 按住右 Option 时又按了别的键 = 在用组合键，不是说话
@@ -113,10 +207,9 @@ final class App: NSObject, NSApplicationDelegate {
             guard let self, self.holding else { return }
             self.cancelled = true; self.release()
         }
-        WebDAVSync.shared.autoSync()
-        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in WebDAVSync.shared.autoSync() }
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.syncLine.title = "热词同步：" + WebDAVSync.shared.status }
     }
+
+    @objc func showPerm() { perm.show() }
 
     func setIcon(_ on: Bool) {
         let img = NSImage(systemSymbolName: on ? "mic.fill" : "mic", accessibilityDescription: "CapsVoice")
@@ -129,6 +222,7 @@ final class App: NSObject, NSApplicationDelegate {
         let m = NSMenu()
         m.addItem(statusLine)
         m.addItem(.separator())
+        m.addItem(withTitle: "权限设置…", action: #selector(showPerm), keyEquivalent: "")
         m.addItem(withTitle: "打开热词文件夹", action: #selector(openHot), keyEquivalent: "")
         m.addItem(withTitle: "立即同步热词", action: #selector(syncNow), keyEquivalent: "")
         m.addItem(withTitle: "WebDAV 设置…", action: #selector(davSettings), keyEquivalent: "")
@@ -155,7 +249,7 @@ final class App: NSObject, NSApplicationDelegate {
         let dav = WebDAVSync.shared
         let a = NSAlert()
         a.messageText = "WebDAV 热词文件夹"
-        a.informativeText = "与手机里填的相同。密码只存在本机钥匙串。"
+        a.informativeText = "Nextcloud 填：https://你的域名/remote.php/dav/files/用户名/文件夹/（直接粘贴网页地址也行，会自动换算）。密码只存在本机钥匙串；开了两步验证要用「应用密码」。"
         let box = NSStackView(frame: NSRect(x: 0, y: 0, width: 320, height: 92))
         box.orientation = .vertical; box.spacing = 6
         let u = NSTextField(string: dav.folder); u.placeholderString = "https://…"

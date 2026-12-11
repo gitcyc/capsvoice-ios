@@ -37,7 +37,9 @@ final class WebDAVSync: ObservableObject {
     func sync() {
         guard configured else { status = "请先填写 WebDAV 地址、用户名和密码"; return }
         guard !busy else { return }
-        guard var root = URL(string: folder.hasSuffix("/") ? folder : folder + "/"), root.scheme == "https" else {
+        let fixed = Self.normalize(folder, user: user)
+        if fixed != folder { folder = fixed }
+        guard var root = URL(string: fixed.hasSuffix("/") ? fixed : fixed + "/"), root.scheme == "https" else {
             status = "地址要以 https:// 开头"; return
         }
         root = root.appendingPathComponent("", isDirectory: true)
@@ -77,6 +79,23 @@ final class WebDAVSync: ObservableObject {
         throw err("\(name) 多次冲突，请稍后再试")
     }
 
+    // 把 Nextcloud 网页地址换成 WebDAV 地址：
+    //   https://host/apps/files/...?dir=/capsvoice  →  https://host/remote.php/dav/files/<用户>/capsvoice/
+    static func normalize(_ raw: String, user: String) -> String {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        guard !s.contains("/remote.php/"), let host = URL(string: s)?.host, !user.isEmpty else { return s }
+        guard s.contains("/apps/files") || s.contains("/login") || s.contains("dir=") else { return s }
+        var dir = ""
+        let dec = s.removingPercentEncoding ?? s
+        if let r = dec.range(of: "dir=") {
+            dir = String(dec[r.upperBound...].prefix { $0 != "&" })
+        }
+        dir = dir.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let path = dir.split(separator: "/").map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }.joined(separator: "/")
+        let u = user.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? user
+        return "https://\(host)/remote.php/dav/files/\(u)/" + (path.isEmpty ? "" : path + "/")
+    }
+
     // 三方合并（按行；注释行跟远端走）
     static func merge(local: String, base: String, remote: String) -> String {
         let L = Hotwords.entries(local), B = Set(Hotwords.entries(base))
@@ -105,7 +124,7 @@ final class WebDAVSync: ObservableObject {
     private func mkcol(_ url: URL) async throws {
         let (_, resp) = try await URLSession.shared.data(for: req(url, "MKCOL"))
         let c = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if c == 401 { throw err("用户名或密码不对") }
+        if c == 401 { throw err("用户名或密码不对（Nextcloud 开了两步验证的话，要用「应用密码」）") }
         // 201 新建；405 已存在；其他情况交给后面的读写去报错
     }
 
@@ -115,7 +134,7 @@ final class WebDAVSync: ObservableObject {
         switch h?.statusCode ?? 0 {
         case 200: return (String(decoding: data, as: UTF8.self), h?.value(forHTTPHeaderField: "ETag"))
         case 404: return (nil, nil)
-        case 401: throw err("用户名或密码不对")
+        case 401: throw err("用户名或密码不对（Nextcloud 开了两步验证的话，要用「应用密码」）")
         case let c: throw err("读取失败（HTTP \(c)）")
         }
     }
