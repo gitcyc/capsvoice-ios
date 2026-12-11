@@ -192,7 +192,7 @@ final class App: NSObject, NSApplicationDelegate {
             perm.show()
         }
         WebDAVSync.shared.autoSync()
-        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in WebDAVSync.shared.autoSync() }
+        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in WebDAVSync.shared.autoSync(); Journal.shared.upload(force: true) }
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.syncLine.title = "热词同步：" + WebDAVSync.shared.status }
     }
 
@@ -227,6 +227,7 @@ final class App: NSObject, NSApplicationDelegate {
         m.addItem(withTitle: "打开热词文件夹", action: #selector(openHot), keyEquivalent: "")
         m.addItem(withTitle: "立即同步热词", action: #selector(syncNow), keyEquivalent: "")
         m.addItem(withTitle: "WebDAV 设置…", action: #selector(davSettings), keyEquivalent: "")
+        m.addItem(withTitle: "打开打字日记", action: #selector(openJournal), keyEquivalent: "")
         m.addItem(syncLine)
         m.addItem(.separator())
         let login = NSMenuItem(title: "开机自动启动", action: #selector(toggleLogin(_:)), keyEquivalent: "")
@@ -238,6 +239,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc func openHot() { NSWorkspace.shared.open(hotDir) }
+    @objc func openJournal() { if let d = Journal.shared.dir { NSWorkspace.shared.open(d) } }
     @objc func syncNow() { WebDAVSync.shared.sync() }
     @objc func toggleLogin(_ s: NSMenuItem) {
         do {
@@ -356,6 +358,8 @@ final class App: NSObject, NSApplicationDelegate {
         guard !out.isEmpty else { statusLine.title = "没有识别到语音"; return }
         statusLine.title = "最近：" + String(out.prefix(30))
         paste(out)
+        Journal.shared.voice(out)
+        Journal.shared.upload()
     }
 
     // 借剪贴板粘贴，再恢复原内容

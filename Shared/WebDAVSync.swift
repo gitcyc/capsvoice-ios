@@ -37,6 +37,7 @@ final class WebDAVSync: ObservableObject {
     func sync() {
         guard configured else { status = "请先填写 WebDAV 地址、用户名和密码"; return }
         guard !busy else { return }
+        Journal.shared.upload(force: true)
         let fixed = Self.normalize(folder, user: user)
         if fixed != folder { folder = fixed }
         guard var root = URL(string: fixed.hasSuffix("/") ? fixed : fixed + "/"), root.scheme == "https" else {
@@ -113,7 +114,7 @@ final class WebDAVSync: ObservableObject {
     }
 
     // MARK: WebDAV 请求
-    private func req(_ url: URL, _ method: String) -> URLRequest {
+    func req(_ url: URL, _ method: String) -> URLRequest {
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         r.httpMethod = method
         let tok = Data("\(user):\(password)".utf8).base64EncodedString()
@@ -147,25 +148,44 @@ final class WebDAVSync: ObservableObject {
         return (resp as? HTTPURLResponse)?.statusCode ?? 0
     }
 
+    var rootURL: URL? {
+        let f = Self.normalize(folder, user: user)
+        guard configured, let u = URL(string: f.hasSuffix("/") ? f : f + "/"), u.scheme == "https" else { return nil }
+        return u
+    }
+
     private func err(_ s: String) -> NSError { NSError(domain: "dav", code: 1, userInfo: [NSLocalizedDescriptionKey: s]) }
 }
 
 // 密码只存在本机钥匙串
+// 密码只存在本机钥匙串；iPhone 上放在 App Group 里，键盘上传日记时也能读到
 enum Keychain {
+    static var group: String? { Hotwords.dirOverride == nil && !Hotwords.groupID().isEmpty ? Hotwords.groupID() : nil }
+    private static func base(_ k: String, group g: String?) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: k]
+        if let g { q[kSecAttrAccessGroup as String] = g }
+        return q
+    }
     static func set(_ k: String, _ v: String) {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: k]
-        SecItemDelete(q as CFDictionary)
+        SecItemDelete(base(k, group: group) as CFDictionary)
+        SecItemDelete(base(k, group: nil) as CFDictionary)
         guard !v.isEmpty else { return }
-        var a = q; a[kSecValueData as String] = Data(v.utf8)
+        var a = base(k, group: group); a[kSecValueData as String] = Data(v.utf8)
         a[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(a as CFDictionary, nil)
     }
-    static func get(_ k: String) -> String? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: k,
-                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+    private static func read(_ k: String, group g: String?) -> String? {
+        var q = base(k, group: g)
+        q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
+    }
+    static func get(_ k: String) -> String? {
+        if let v = read(k, group: group) { return v }
+        // 旧版本存在 App 自己的钥匙串里：读到就搬进 App Group
+        if group != nil, let v = read(k, group: nil) { set(k, v); return v }
+        return nil
     }
 }
 

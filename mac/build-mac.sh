@@ -7,7 +7,7 @@ OUT=build/mac/CapsVoice.app
 rm -rf "$OUT"; mkdir -p "$OUT/Contents/MacOS"
 cp mac/Info.plist "$OUT/Contents/"
 swiftc -O -target arm64-apple-macos13 -o "$OUT/Contents/MacOS/CapsVoice" \
-  mac/main.swift Shared/Hotwords.swift Shared/Config.swift App/WebDAVSync.swift
+  mac/main.swift Shared/Hotwords.swift Shared/Config.swift Shared/WebDAVSync.swift Shared/Journal.swift
 # 用本机的开发者证书签名（没有就用临时签名）；签名不变，麦克风和辅助功能授权才不会每次重编译后失效
 ID=$(security find-identity -v -p codesigning | grep -m1 "Apple Development" | sed 's/.*"\(.*\)"/\1/')
 codesign --force --options runtime --entitlements mac/CapsVoice.entitlements -s "${ID:--}" "$OUT"

@@ -144,9 +144,15 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     override func viewWillDisappear(_ a: Bool) {
         super.viewWillDisappear(a)
         if composing || predicting { RimeEngine.shared.clear(); refreshUI() }
+        Journal.shared.flush()
+        Journal.shared.upload()
         if RimeEngine.shared.ready { gLog("收起时内存：\(memoryMB())；用户目录：\(RimeEngine.shared.userFiles())") }
     }
-    override func textDidChange(_ t: UITextInput?) { updateReturn() }
+    override func textDidChange(_ t: UITextInput?) {
+        updateReturn()
+        // 输入框被清空（比如消息已发送），把这一句记下来
+        if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty { Journal.shared.flush() }
+    }
 
     // MARK: 拼音
     func ensureRime() -> Bool {
@@ -164,7 +170,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         let t0 = CACurrentMediaTime()
         RimeEngine.shared.process(code)
         let t1 = CACurrentMediaTime()
-        if let c = RimeEngine.shared.takeCommit(), !c.isEmpty { textDocumentProxy.insertText(c); justCommitted = true }
+        if let c = RimeEngine.shared.takeCommit(), !c.isEmpty { put(c); justCommitted = true }
         refreshUI()
         let t2 = CACurrentMediaTime()
         // 记录慢的按键（超过 30 毫秒），用来找卡顿原因
@@ -206,7 +212,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     }
 
     @objc func candTap(_ b: UIButton) {
-        if let c = RimeEngine.shared.select(b.tag), !c.isEmpty { textDocumentProxy.insertText(c); justCommitted = true }
+        if let c = RimeEngine.shared.select(b.tag), !c.isEmpty { put(c); justCommitted = true }
         refreshUI()
     }
 
@@ -233,6 +239,24 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
 
     @objc func modeTap() { keyFired(.mode) }
 
+    // 往输入框写字都走这里，顺便记进打字日记
+    func put(_ s: String, voice: Bool = false) {
+        textDocumentProxy.insertText(s)
+        guard !privateField else { return }
+        if voice { Journal.shared.voice(s) } else { Journal.shared.typed(s) }
+    }
+
+    // 验证码、银行卡、电话、纯数字键盘不记录
+    var privateField: Bool {
+        let p = textDocumentProxy
+        if let t = p.textContentType ?? nil {
+            if [.oneTimeCode, .creditCardNumber, .password, .newPassword, .telephoneNumber].contains(t) { return true }
+            if #available(iOS 17.0, *), [.creditCardSecurityCode, .creditCardExpiration].contains(t) { return true }
+        }
+        if let k = p.keyboardType, [.numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad].contains(k) { return true }
+        return p.isSecureTextEntry ?? false
+    }
+
     func keyFired(_ k: KeyKind) {
         if predicting {
             RimeEngine.shared.clear()
@@ -242,15 +266,15 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         switch k {
         case .letter(let s):
             if chinese && !kb.shift, let v = s.unicodeScalars.first?.value { rimeKey(Int32(v)) }
-            else { if composing { rimeKey(0x20) }; textDocumentProxy.insertText(kb.shift ? s.uppercased() : s) }
+            else { if composing { rimeKey(0x20) }; put(kb.shift ? s.uppercased() : s) }
             if kb.shift { kb.shift = false }
         case .char(let s):
             if composing { rimeKey(0x20) }   // 先上屏首选，再输入标点
-            textDocumentProxy.insertText(s)
+            put(s)
         case .shift: kb.shift.toggle()
-        case .backspace: if composing { rimeKey(0xff08) } else { textDocumentProxy.deleteBackward() }
-        case .space: if composing { rimeKey(0x20) } else { textDocumentProxy.insertText(" ") }
-        case .ret: if composing { rimeKey(0xff0d) } else { textDocumentProxy.insertText("\n") }
+        case .backspace: if composing { rimeKey(0xff08) } else { textDocumentProxy.deleteBackward(); Journal.shared.backspace() }
+        case .space: if composing { rimeKey(0x20) } else { put(" ") }
+        case .ret: if composing { rimeKey(0xff0d) } else { put("\n") }
         case .toNumbers: kb.page = .numbers
         case .toSymbols: kb.page = .symbols
         case .toLetters: kb.page = .letters
@@ -469,7 +493,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         var out = Hotwords.applyRules(text)
         while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
         if Hotwords.isEcho(text, context: hotContext) { gLog("结果是热词复读，已丢弃"); out = "" }
-        if out.isEmpty { say("没有识别到语音") } else { textDocumentProxy.insertText(out); gLog("已插入") }
+        if out.isEmpty { say("没有识别到语音") } else { put(out, voice: true); gLog("已插入") }
         ws = nil
         setIdle()
     }

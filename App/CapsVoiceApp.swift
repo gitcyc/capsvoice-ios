@@ -349,6 +349,7 @@ struct CapsVoiceApp: App {
                         NavigationLink("拼音词库") { SchemaPage() }
                         NavigationLink("热词与替换规则") { HotwordsPage() }
                         NavigationLink("WebDAV 同步") { SyncPage() }
+                        NavigationLink("打字日记") { JournalPage() }
                     }
                     Section {
                         Button(audio.isRunning ? "停止后备录音" : "开启后备录音（键盘内听写不可用时）") {
@@ -370,6 +371,7 @@ struct CapsVoiceApp: App {
                 server.start()
                 dict.probe()
                 WebDAVSync.shared.autoSync()
+                Journal.shared.upload(force: true)
             }
         }
     }
@@ -498,5 +500,40 @@ struct SyncPage: View {
             url = dav.folder; user = dav.user
             pass = dav.password.isEmpty ? "" : "••••••••"
         }
+    }
+}
+
+
+// MARK: 打字日记
+struct JournalPage: View {
+    @State private var on = Journal.shared.enabled
+    @State private var name = Journal.shared.device
+    @State private var today = ""
+    var body: some View {
+        Form {
+            Section {
+                Toggle("记录通过本键盘打出的字", isOn: $on)
+                    .onChange(of: on) { _, v in Journal.shared.enabled = v }
+                TextField("设备名", text: $name)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onSubmit { Journal.shared.device = name }
+            } footer: {
+                Text("语音识别（🎤）和拼音、英文打字（⌨️）都会记下来，每天一个文件，键盘收起时上传到 WebDAV 的 journal/\(name)/ 文件夹。验证码、银行卡、电话和纯数字键盘不记录；密码框系统本来就不让第三方键盘使用。设备名用来区分不同手机，例如 iPhone17、iPhone15。")
+            }
+            Section {
+                Button("立即上传") { Journal.shared.device = name; Journal.shared.upload(force: true) }
+            }
+            Section("今天") {
+                Text(today.isEmpty ? "还没有记录" : today).font(.footnote.monospaced()).textSelection(.enabled)
+            }
+        }
+        .navigationTitle("打字日记")
+        .onAppear { load() }
+        .onDisappear { Journal.shared.device = name }
+    }
+    func load() {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        if let u = Journal.shared.dir?.appendingPathComponent(f.string(from: Date()) + ".md"),
+           let s = try? String(contentsOf: u, encoding: .utf8) { today = String(s.suffix(4000)) }
     }
 }
