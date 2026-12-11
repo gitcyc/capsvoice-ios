@@ -434,7 +434,7 @@ struct HotwordsPage: View {
                     }
                 }
             } footer: {
-                Text("热词（人名、品牌、术语）在说话时作为提示交给模型，帮它认出英文名等；还会认错的词，用替换规则改正，例如「伊文 = Yvonne」。格式与电脑上的 CapsWriter 相同。")
+                Text("热词（人名、品牌、术语）说话时作为提示交给模型。常被认错的说法写成别名：Yvonne | Even | 伊文，识别后自动换成 Yvonne。格式与电脑上的 CapsWriter 2.6 相同。")
             }
             if dav.configured {
                 Section {
@@ -481,7 +481,7 @@ struct SyncPage: View {
                 TextField("用户名", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("密码（只存在本机钥匙串）", text: $pass)
             } header: { Text("WebDAV 文件夹") } footer: {
-                Text("填一个专门放热词的文件夹，三个文件 hot-zh.txt、hot-en.txt、hot-rule.txt 会放在里面。Win11 上的同步脚本指向同一个文件夹。")
+                Text("Nextcloud 填 https://域名/remote.php/dav/files/用户名/文件夹/（粘贴网页地址也行，会自动换算）。hot.txt、hot-rule.txt 会放在里面，Win11 的同步脚本指向同一个文件夹。开了两步验证要用「应用密码」。")
             }
             Section {
                 Button(dav.busy ? "同步中…" : "保存并同步") {
