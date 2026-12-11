@@ -37,7 +37,6 @@ final class WebDAVSync: ObservableObject {
     func sync() {
         guard configured else { status = "请先填写 WebDAV 地址、用户名和密码"; return }
         guard !busy else { return }
-        Journal.shared.upload(force: true)
         let fixed = Self.normalize(folder, user: user)
         if fixed != folder { folder = fixed }
         guard var root = URL(string: fixed.hasSuffix("/") ? fixed : fixed + "/"), root.scheme == "https" else {

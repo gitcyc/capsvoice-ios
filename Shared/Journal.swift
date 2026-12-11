@@ -3,6 +3,7 @@ import Foundation
 // 打字日记：记录通过 CapsVoice 打出来的所有字（语音 + 拼音 + 英文），每台设备每天一个 Markdown 文件
 //   本机：<App Group 或 Mac 的 Application Support>/journal/2026-12-11.md
 //   服务器：<WebDAV 文件夹>/journal/<设备名>/2026/12/2026-12-11.md（每台设备只写自己的文件夹，互不覆盖）
+// 上传：iPhone 一天一次（键盘收起或打开主 App 时检查），Mac 一周一次；都可以手动立即上传
 // 每行一条：- 17:23 🎤 语音识别的文字 / - 17:24 ⌨️ 打字的文字
 // 全部记录（密码框里 iOS 会强制换成系统键盘，所以记不到）
 final class Journal {
@@ -88,7 +89,14 @@ final class Journal {
         done?(line)
     }
 
-    func upload(force: Bool = false, done: ((String) -> Void)? = nil) {
+    // every：距离上次成功上传至少隔多久（iPhone 一天，Mac 一周）；force 立即上传
+    #if os(macOS)
+    static let defaultEvery: TimeInterval = 7 * 86400
+    #else
+    static let defaultEvery: TimeInterval = 86400
+    #endif
+
+    func upload(force: Bool = false, every: TimeInterval = Journal.defaultEvery, done: ((String) -> Void)? = nil) {
         guard enabled else { done?("记录已关闭"); return }
         guard let dir else { done?("找不到日记文件夹"); return }
         guard let root = WebDAVSync.shared.rootURL else {
@@ -96,7 +104,7 @@ final class Journal {
         }
         guard !uploading else { done?("正在上传，请稍等"); return }
         let last = d?.double(forKey: "journalUploadAt") ?? 0
-        if !force && Date().timeIntervalSince1970 - last < 300 { return }
+        if !force && Date().timeIntervalSince1970 - last < every { return }
         let uploaded = (d?.dictionary(forKey: "journalUploaded") as? [String: Double]) ?? [:]
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
             .filter { $0.pathExtension == "md" }

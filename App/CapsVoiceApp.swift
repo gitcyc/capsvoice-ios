@@ -371,7 +371,7 @@ struct CapsVoiceApp: App {
                 server.start()
                 dict.probe()
                 WebDAVSync.shared.autoSync()
-                Journal.shared.upload(force: true)
+                Journal.shared.upload()
             }
         }
     }
@@ -520,7 +520,7 @@ struct JournalPage: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit { Journal.shared.device = name }
             } footer: {
-                Text("语音识别（🎤）和拼音、英文打字（⌨️）都会记下来，每天一个文件，键盘收起时上传到 WebDAV 的 journal/\(name)/ 文件夹。密码框里 iOS 会强制换成系统键盘，所以那里的内容记不到。设备名用来区分不同手机，例如 iPhone17、iPhone15。")
+                Text("语音识别（🎤）和拼音、英文打字（⌨️）都会记下来，每天一个文件，每天自动上传一次到 WebDAV 的 journal/\(name)/ 文件夹（键盘收起或打开本 App 时检查），也可以点下面的按钮立即上传。密码框里 iOS 会强制换成系统键盘，所以那里的内容记不到。设备名用来区分不同手机，例如 iPhone17、iPhone15。")
             }
             Section {
                 Button {
