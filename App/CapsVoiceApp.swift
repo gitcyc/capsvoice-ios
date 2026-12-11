@@ -335,7 +335,7 @@ struct CapsVoiceApp: App {
     @StateObject var server = LoopbackServer.shared
     @StateObject var audio = Audio.shared
     @StateObject var dict = Dictation.shared
-    @AppStorage("schema", store: UserDefaults(suiteName: groupID)) var schema = "rime_ice"
+    @AppStorage("schema", store: UserDefaults(suiteName: groupID)) var schema = "rime_ice_base"
     var body: some Scene {
         WindowGroup {
             VStack(alignment: .leading, spacing: 14) {

@@ -12,7 +12,7 @@ final class RimeEngine {
     // 主 App 里选的词库变了就切换
     func syncSchema() -> Bool {
         guard ready, let a = api else { return false }
-        let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice"
+        let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice_base"
         guard want != schema else { return false }
         _ = a.pointee.select_schema(session, want)
         schema = want
@@ -69,7 +69,7 @@ final class RimeEngine {
         a.pointee.initialize(&t)
         session = a.pointee.create_session()
         if session == 0 { lastError = "create_session 失败"; return }
-        let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice"
+        let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice_base"
         if a.pointee.select_schema(session, want) == 0 { _ = a.pointee.select_schema(session, "rime_ice") }
         schema = want
         ready = true
