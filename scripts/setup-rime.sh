@@ -26,6 +26,7 @@ cd "$DEPS"
 [ -d librime ] || git clone -q --depth 1 --branch $LIBRIME_TAG https://github.com/rime/librime.git
 [ -d librime-predict ] || git clone -q --depth 1 https://github.com/rime/librime-predict.git
 [ -d rime-ice ] || git clone -q --depth 1 https://github.com/iDvel/rime-ice.git
+for r in rime-prelude rime-essay rime-pinyin-simp; do [ -d $r ] || git clone -q --depth 1 https://github.com/rime/$r.git; done
 cd librime && git submodule update --init --depth 1 deps/leveldb deps/yaml-cpp deps/marisa-trie deps/opencc
 rm -rf plugins/predict && cp -R ../librime-predict plugins/predict && rm -rf plugins/predict/.git
 
@@ -97,6 +98,27 @@ cp -R *.yaml cn_dicts en_dicts opencc custom_phrase.txt "$W/shared/"
 rm -f "$W/shared"/double_pinyin*.yaml "$W/shared/t9.schema.yaml" "$W/shared/squirrel.yaml" "$W/shared/weasel.yaml" "$W/shared/recipe.yaml"
 cp "$ROOT/rime/default.custom.yaml" "$ROOT/rime/rime_ice.custom.yaml" "$W/shared/"
 cp "$DEPS/predict-data/predict.db" "$W/shared/"
+# 小词库：Rime 官方简体拼音（rime-pinyin-simp + 八股文 essay + prelude 里雾凇没有的文件）
+cp "$DEPS/rime-pinyin-simp/pinyin_simp."*.yaml "$DEPS/rime-essay/essay.txt" "$W/shared/"
+for f in key_bindings.yaml punctuation.yaml symbols.yaml; do [ -f "$W/shared/$f" ] || cp "$DEPS/rime-prelude/$f" "$W/shared/"; done
+cp "$ROOT/rime/pinyin_simp.custom.yaml" "$W/shared/"
+# 雾凇的两个缩小版：精简（去掉腾讯词库）、基础（只留字表和基础词库）
+(cd "$W/shared" && python3 - <<'PY2'
+import re
+src = open("rime_ice.schema.yaml", encoding="utf-8").read()
+variants = {
+    "rime_ice_lite": ("雾凇拼音·精简", ["cn_dicts/8105", "cn_dicts/base", "cn_dicts/ext", "cn_dicts/others"]),
+    "rime_ice_base": ("雾凇拼音·基础", ["cn_dicts/8105", "cn_dicts/base", "cn_dicts/others"]),
+}
+for sid, (name, tables) in variants.items():
+    s = src.replace("schema_id: rime_ice", "schema_id: " + sid).replace("dictionary: rime_ice", "dictionary: " + sid)
+    s = re.sub(r"(\n  name: )[^\n]*", lambda m: m.group(1) + name, s, count=1)
+    open(sid + ".schema.yaml", "w", encoding="utf-8").write(s)
+    d = "---\nname: %s\nversion: \"1\"\nsort: by_weight\nimport_tables:\n%s...\n" % (sid, "".join("  - %s\n" % t for t in tables))
+    open(sid + ".dict.yaml", "w", encoding="utf-8").write(d)
+    open(sid + ".custom.yaml", "w", encoding="utf-8").write(open("rime_ice.custom.yaml", encoding="utf-8").read())
+PY2
+)
 (cd "$W" && "$MACBIN/bin/rime_deployer" --build user shared shared/build >/dev/null)
 
 step "复制到 Keyboard/RimeShared"
@@ -104,7 +126,7 @@ R="$ROOT/Keyboard/RimeShared"
 rm -rf "$R" && mkdir -p "$R/build" "$R/en_dicts"
 cp "$W/shared/build/"* "$R/build/"
 cd "$W/shared"
-cp default.yaml default.custom.yaml rime_ice.custom.yaml rime_ice.schema.yaml melt_eng.schema.yaml radical_pinyin.schema.yaml \
+cp default.yaml default.custom.yaml *.custom.yaml rime_ice*.schema.yaml pinyin_simp.schema.yaml melt_eng.schema.yaml radical_pinyin.schema.yaml \
    symbols_v.yaml symbols_caps_v.yaml predict.db custom_phrase.txt "$R/"
 cp en_dicts/cn_en.txt "$R/en_dicts/"
 cp -R opencc "$R/"

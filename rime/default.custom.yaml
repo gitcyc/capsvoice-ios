@@ -1,4 +1,7 @@
 patch:
   schema_list:
-    - schema: rime_ice
+    - schema: rime_ice        # 雾凇拼音·完整（含腾讯词库）
+    - schema: rime_ice_lite   # 雾凇拼音·精简（去掉腾讯词库）
+    - schema: rime_ice_base   # 雾凇拼音·基础（字表 + 基础词库）
+    - schema: pinyin_simp     # Rime 官方简体拼音（小词库）
   menu/page_size: 9

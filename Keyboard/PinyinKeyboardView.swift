@@ -48,6 +48,7 @@ final class PinyinKeyboardView: UIView {
     private let popupLabel = UILabel()
     private var popupOwner = -1
     private var repeatTimer: Timer?
+    private var repeatTouch: ObjectIdentifier?
     private let tick = UIImpactFeedbackGenerator(style: .light)
 
     override init(frame: CGRect) {
@@ -74,25 +75,27 @@ final class PinyinKeyboardView: UIView {
     private func keyColor(_ k: KBKey, pressed: Bool) -> UIColor {
         if k.kind == .space && talking { return .systemRed }
         if case .ret = k.kind, returnBlue { return pressed ? fnColor : .systemBlue }
-        // 深色模式：iOS 27 系统键盘所有按键同一个深灰（RGB 67，截图实测），按下变亮
+        // 深色模式：所有按键同一底色（系统键盘也是所有键同色），按下变亮
         if dark { return pressed || (k.kind == .shift && shift) ? darkPressed : darkKey }
         if case .shift = k.kind, shift { return letterColor }
         let fn = k.functional
         return (fn != pressed) ? fnColor : letterColor
     }
-    private let darkKey = UIColor(white: 67.0 / 255, alpha: 1)
-    private let darkPressed = UIColor(white: 0.42, alpha: 1)
+    // 用户选的第 10 款“雾灰青”（系统原色是 #434343）
+    private let darkKey = UIColor(red: 0x3F / 255.0, green: 0x4A / 255.0, blue: 0x4D / 255.0, alpha: 1)
+    private let darkPressed = UIColor(red: 0x62 / 255.0, green: 0x70 / 255.0, blue: 0x74 / 255.0, alpha: 1)
     private var letterColor: UIColor { dark ? UIColor(white: 0.42, alpha: 1) : .white }
     private var fnColor: UIColor { dark ? UIColor(white: 0.27, alpha: 1) : UIColor(red: 0.67, green: 0.69, blue: 0.73, alpha: 1) }
 
     func rebuild() {
         caps.forEach { $0.removeFromSuperview() }
         caps = []
-        if voiceTouch == nil { active.removeAll() }
-        hidePopup(); stopRepeat()
+        hidePopup()
         let W = bounds.width
         guard W > 0 else { return }
+        let oldCount = keys.count
         keys = layout(W)
+        if keys.count != oldCount && voiceTouch == nil { active.removeAll() }
         for k in keys {
             let v = UIView(frame: k.frame)
             v.layer.cornerRadius = 8.5
@@ -240,7 +243,7 @@ final class PinyinKeyboardView: UIView {
             }
             if firesOnDown(keys[i].kind) {
                 let kind = keys[i].kind
-                if kind == .backspace { fire(i); startRepeat() }
+                if kind == .backspace { repeatTouch = ObjectIdentifier(t); startRepeat(); fire(i) }
                 else { active[ObjectIdentifier(t)] = nil; fire(i) }   // shift 会重建布局
             }
         }
@@ -259,6 +262,7 @@ final class PinyinKeyboardView: UIView {
     override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) {
         for t in ts {
             let id = ObjectIdentifier(t)
+            if id == repeatTouch { repeatTouch = nil; stopRepeat() }
             guard let i = active.removeValue(forKey: id) else { continue }
             unpress(i)
             let kind = keys[i].kind
@@ -274,6 +278,7 @@ final class PinyinKeyboardView: UIView {
             let id = ObjectIdentifier(t)
             if let i = active.removeValue(forKey: id) { unpress(i) }
             if id == voiceTouch { voiceTouch = nil; delegate?.voiceEnd(cancelled: true) }
+            if id == repeatTouch { repeatTouch = nil }
         }
         longTimer?.invalidate(); longFired = false
         stopRepeat()

@@ -136,7 +136,11 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         let w = view.bounds.width
         if w > 0 { heightC?.constant = barH + PinyinKeyboardView.height(for: w) }
     }
-    override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); updateReturn() }
+    override func viewWillAppear(_ a: Bool) {
+        super.viewWillAppear(a)
+        if RimeEngine.shared.syncSchema() { gLog("切换词库：\(RimeEngine.shared.schema)") }
+        updateReturn()
+    }
     override func viewWillDisappear(_ a: Bool) {
         super.viewWillDisappear(a)
         if composing || predicting { RimeEngine.shared.clear(); refreshUI() }
@@ -157,9 +161,16 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
 
     func rimeKey(_ code: Int32) {
         guard ensureRime() else { say("Rime 不可用：\(RimeEngine.shared.lastError)"); return }
+        let t0 = CACurrentMediaTime()
         RimeEngine.shared.process(code)
+        let t1 = CACurrentMediaTime()
         if let c = RimeEngine.shared.takeCommit(), !c.isEmpty { textDocumentProxy.insertText(c); justCommitted = true }
         refreshUI()
+        let t2 = CACurrentMediaTime()
+        // 记录慢的按键（超过 30 毫秒），用来找卡顿原因
+        if t2 - t0 > 0.03 {
+            gLog(String(format: "慢键 %@：引擎 %.0f ms，界面 %.0f ms，总 %.0f ms", RimeEngine.shared.schema, (t1 - t0) * 1000, (t2 - t1) * 1000, (t2 - t0) * 1000))
+        }
     }
 
     func refreshUI() {

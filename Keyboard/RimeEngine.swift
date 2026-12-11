@@ -7,6 +7,17 @@ final class RimeEngine {
     private var session: RimeSessionId = 0
     private(set) var ready = false
     private(set) var userDir = ""
+    private(set) var schema = ""
+
+    // 主 App 里选的词库变了就切换
+    func syncSchema() -> Bool {
+        guard ready, let a = api else { return false }
+        let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice"
+        guard want != schema else { return false }
+        _ = a.pointee.select_schema(session, want)
+        schema = want
+        return true
+    }
 
     // 用户目录里的文件（用来确认学习功能：用户词典 rime_ice.userdb）
     func userFiles() -> String {
@@ -58,7 +69,9 @@ final class RimeEngine {
         a.pointee.initialize(&t)
         session = a.pointee.create_session()
         if session == 0 { lastError = "create_session 失败"; return }
-        _ = a.pointee.select_schema(session, "rime_ice")
+        let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice"
+        if a.pointee.select_schema(session, want) == 0 { _ = a.pointee.select_schema(session, "rime_ice") }
+        schema = want
         ready = true
     }
 

@@ -335,6 +335,7 @@ struct CapsVoiceApp: App {
     @StateObject var server = LoopbackServer.shared
     @StateObject var audio = Audio.shared
     @StateObject var dict = Dictation.shared
+    @AppStorage("schema", store: UserDefaults(suiteName: groupID)) var schema = "rime_ice"
     var body: some Scene {
         WindowGroup {
             VStack(alignment: .leading, spacing: 14) {
@@ -344,6 +345,15 @@ struct CapsVoiceApp: App {
                 Text("识别状态: \(dict.status)").font(.footnote)
                 Text("最近结果: \(dict.lastText)").font(.body)
                 Button("测试连接 AI01") { dict.probe() }
+                Text("拼音词库").font(.headline).padding(.top, 8)
+                Picker("拼音词库", selection: $schema) {
+                    Text("雾凇·完整（58 MB，词最全）").tag("rime_ice")
+                    Text("雾凇·精简（28 MB，去掉腾讯词库）").tag("rime_ice_lite")
+                    Text("雾凇·基础（17 MB）").tag("rime_ice_base")
+                    Text("官方小词库（1.4 MB，最快）").tag("pinyin_simp")
+                }
+                .pickerStyle(.inline)
+                Text("选好后切到别的 App，再打开键盘就生效。学习记录按词库分开保存。").font(.caption).foregroundStyle(.secondary)
                 Button(audio.isRunning ? "停止后备录音" : "开启后备录音（键盘内听写不可用时）") {
                     if audio.isRunning { audio.stopAll() } else { audio.start() }
                 }

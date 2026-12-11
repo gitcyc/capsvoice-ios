@@ -1,0 +1,12 @@
+# CapsVoice：给官方简体拼音加上联想（librime-predict）
+patch:
+  'engine/processors/@after 0': predictor
+  'engine/translators/@before 0': predict_translator
+  'switches/+':
+    - name: prediction
+      reset: 1
+  predictor:
+    db: predict.db
+    max_candidates: 9
+    max_iterations: 1
+  menu/page_size: 9
