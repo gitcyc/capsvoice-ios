@@ -24,7 +24,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     let candStack = UIStackView()
     let mic = UIButton(type: .system)
     let modeBtn = UIButton(type: .system)
-    let barH: CGFloat = 30   // 量自系统键盘：比原来矮 16pt
+    let barH: CGFloat = 25.67   // 量自系统键盘（17 Pro Max）：面板顶边到第一排键顶与系统一致
     // 键盘
     let kb = PinyinKeyboardView()
     var heightC: NSLayoutConstraint?
@@ -85,8 +85,8 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
             kb.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             mic.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
             mic.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: 1),   // 不能超出键盘顶边
-            mic.widthAnchor.constraint(equalToConstant: 28),
-            mic.heightAnchor.constraint(equalToConstant: 28),
+            mic.widthAnchor.constraint(equalToConstant: 24),
+            mic.heightAnchor.constraint(equalToConstant: 24),
             modeBtn.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
             modeBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor, constant: 1),
             modeBtn.widthAnchor.constraint(equalToConstant: 44),
@@ -243,9 +243,9 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         mic.isEnabled = true
         mic.setTitle(nil, for: .normal)
         mic.accessibilityLabel = "按住说话"
-        mic.setImage(waveIcon(.white), for: .normal)
+        mic.setImage(waveIcon(.white, size: 16), for: .normal)
         mic.backgroundColor = traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor(white: 0.45, alpha: 1)
-        mic.layer.cornerRadius = 14
+        mic.layer.cornerRadius = 12
     }
 
     func say(_ s: String) {
