@@ -135,7 +135,7 @@ final class Dictation: NSObject, ObservableObject, URLSessionWebSocketDelegate {
             "task_id": taskID, "source": "mic",
             "data": data.base64EncodedString(), "is_final": final,
             "time_start": timeStart, "seg_duration": 60, "seg_overlap": 4,
-            "context": "", "language": "auto"]
+            "context": Hotwords.context(), "language": "auto"]
         guard let j = try? JSONSerialization.data(withJSONObject: msg),
               let s = String(data: j, encoding: .utf8) else { return }
         t.send(.string(s)) { [weak self] e in
@@ -158,7 +158,7 @@ final class Dictation: NSObject, ObservableObject, URLSessionWebSocketDelegate {
                    let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                    (j["task_id"] as? String) == self.taskID,
                    (j["is_final"] as? Bool) == true {
-                    var out = (j["text"] as? String) ?? ""
+                    var out = Hotwords.applyRules((j["text"] as? String) ?? "")
                     while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
                     DispatchQueue.main.async {
                         self.lastText = out
@@ -335,32 +335,30 @@ struct CapsVoiceApp: App {
     @StateObject var server = LoopbackServer.shared
     @StateObject var audio = Audio.shared
     @StateObject var dict = Dictation.shared
-    @AppStorage("schema", store: UserDefaults(suiteName: groupID)) var schema = "rime_ice_base"
     var body: some Scene {
         WindowGroup {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("CapsVoice").font(.title2).bold()
-                Text("回环服务: \(server.status)  请求 \(server.hits) 次").font(.footnote)
-                Text("录音会话: \(audio.status)").font(.footnote)
-                Text("识别状态: \(dict.status)").font(.footnote)
-                Text("最近结果: \(dict.lastText)").font(.body)
-                Button("测试连接 AI01") { dict.probe() }
-                Text("拼音词库").font(.headline).padding(.top, 8)
-                Picker("拼音词库", selection: $schema) {
-                    Text("雾凇·完整（58 MB，词最全）").tag("rime_ice")
-                    Text("雾凇·精简（28 MB，去掉腾讯词库）").tag("rime_ice_lite")
-                    Text("雾凇·基础（17 MB）").tag("rime_ice_base")
-                    Text("官方小词库（1.4 MB，最快）").tag("pinyin_simp")
+            NavigationStack {
+                Form {
+                    Section("状态") {
+                        LabeledContent("识别状态", value: dict.status)
+                        if !dict.lastText.isEmpty { Text("最近结果：\(dict.lastText)") }
+                        Button("测试连接 AI01") { dict.probe() }
+                    }
+                    Section {
+                        NavigationLink("拼音词库") { SchemaPage() }
+                        NavigationLink("热词与替换规则") { HotwordsPage() }
+                        NavigationLink("WebDAV 同步") { SyncPage() }
+                    }
+                    Section {
+                        Button(audio.isRunning ? "停止后备录音" : "开启后备录音（键盘内听写不可用时）") {
+                            if audio.isRunning { audio.stopAll() } else { audio.start() }
+                        }
+                    } footer: {
+                        Text("平时不需要打开本 App：键盘会自己录音并连接服务端。只有键盘内听写不可用时，才由本 App 后备录音（空闲 5 分钟自动关闭）。回环服务 \(server.status)，录音会话 \(audio.status)。")
+                    }
                 }
-                .pickerStyle(.inline)
-                Text("选好后切到别的 App，再打开键盘就生效。学习记录按词库分开保存。").font(.caption).foregroundStyle(.secondary)
-                Button(audio.isRunning ? "停止后备录音" : "开启后备录音（键盘内听写不可用时）") {
-                    if audio.isRunning { audio.stopAll() } else { audio.start() }
-                }
-                Text("平时不需要打开本 App：键盘会自己录音并连接服务端。只有键盘内听写不可用时，才由本 App 后备录音（空闲 5 分钟自动关闭）。").font(.caption).foregroundStyle(.secondary)
-                Spacer()
+                .navigationTitle("CapsVoice")
             }
-            .padding()
             .onOpenURL { _ in
                 appLog("被键盘拉起")
                 server.start()
@@ -370,7 +368,134 @@ struct CapsVoiceApp: App {
                 if let d = UserDefaults(suiteName: groupID) { d.set("app wrote \(Date())", forKey: "msg") }
                 server.start()
                 dict.probe()
+                WebDAVSync.shared.autoSync()
             }
+        }
+    }
+}
+
+
+// MARK: 词库
+let schemaNames = ["rime_ice": "雾凇·完整（58 MB，词最全）", "rime_ice_lite": "雾凇·精简（28 MB，去掉腾讯词库）",
+                   "rime_ice_base": "雾凇·基础（17 MB）", "pinyin_simp": "官方小词库（1.4 MB，最快）"]
+let schemaOrder = ["rime_ice", "rime_ice_lite", "rime_ice_base", "pinyin_simp"]
+
+struct SchemaPage: View {
+    private let d = UserDefaults(suiteName: groupID)
+    @State private var pick = ""
+    @State private var saved = ""
+    @State private var active = ""
+    var body: some View {
+        Form {
+            Section {
+                ForEach(schemaOrder, id: \.self) { id in
+                    Button { pick = id } label: {
+                        HStack {
+                            Text(schemaNames[id] ?? id).foregroundStyle(.primary)
+                            Spacer()
+                            if pick == id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                    }
+                }
+            } footer: {
+                Text("学习记录按词库分开保存。")
+            }
+            Section {
+                Button("应用") { d?.set(pick, forKey: "schema"); saved = pick }
+                    .disabled(pick == saved)
+                    .frame(maxWidth: .infinity)
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("键盘正在用：\(schemaNames[active] ?? "（还没打开过键盘）")")
+                    if saved != active { Text("已应用「\(schemaNames[saved] ?? saved)」：切到别的 App，再打开键盘就生效。") }
+                }
+            }
+        }
+        .navigationTitle("拼音词库")
+        .onAppear {
+            saved = d?.string(forKey: "schema") ?? "rime_ice_base"
+            active = d?.string(forKey: "schemaActive") ?? ""
+            pick = saved
+        }
+    }
+}
+
+// MARK: 热词
+struct HotwordsPage: View {
+    @StateObject var dav = WebDAVSync.shared
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Hotwords.files, id: \.self) { f in
+                    NavigationLink {
+                        HotwordEditor(name: f)
+                    } label: {
+                        LabeledContent(Hotwords.titles[f] ?? f, value: "\(Hotwords.entries(Hotwords.read(f)).count) 条")
+                    }
+                }
+            } footer: {
+                Text("热词（人名、品牌、术语）在说话时作为提示交给模型，帮它认出英文名等；还会认错的词，用替换规则改正，例如「伊文 = Yvonne」。格式与电脑上的 CapsWriter 相同。")
+            }
+            if dav.configured {
+                Section {
+                    Button(dav.busy ? "同步中…" : "立即同步") { dav.sync() }.disabled(dav.busy)
+                } footer: { Text(dav.status) }
+            }
+        }
+        .navigationTitle("热词")
+    }
+}
+
+struct HotwordEditor: View {
+    let name: String
+    @State private var text = ""
+    @State private var loaded = false
+    var body: some View {
+        TextEditor(text: $text)
+            .font(.body.monospaced())
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .padding(.horizontal, 8)
+            .navigationTitle(Hotwords.titles[name] ?? name)
+            .onAppear { if !loaded { text = Hotwords.read(name); loaded = true } }
+            .onDisappear {
+                var t = text
+                if !t.hasSuffix("\n") { t += "\n" }
+                Hotwords.write(name, t)
+                WebDAVSync.shared.autoSync()
+            }
+    }
+}
+
+// MARK: WebDAV
+struct SyncPage: View {
+    @StateObject var dav = WebDAVSync.shared
+    @State private var url = ""
+    @State private var user = ""
+    @State private var pass = ""
+    var body: some View {
+        Form {
+            Section {
+                TextField("https://example.com/dav/capsvoice", text: $url)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("用户名", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("密码（只存在本机钥匙串）", text: $pass)
+            } header: { Text("WebDAV 文件夹") } footer: {
+                Text("填一个专门放热词的文件夹，三个文件 hot-zh.txt、hot-en.txt、hot-rule.txt 会放在里面。Win11 上的同步脚本指向同一个文件夹。")
+            }
+            Section {
+                Button(dav.busy ? "同步中…" : "保存并同步") {
+                    dav.folder = url.trimmingCharacters(in: .whitespaces)
+                    dav.user = user.trimmingCharacters(in: .whitespaces)
+                    if !pass.isEmpty && pass != "••••••••" { dav.password = pass }
+                    dav.sync()
+                }.disabled(dav.busy)
+            } footer: { Text(dav.status) }
+        }
+        .navigationTitle("WebDAV 同步")
+        .onAppear {
+            url = dav.folder; user = dav.user
+            pass = dav.password.isEmpty ? "" : "••••••••"
         }
     }
 }

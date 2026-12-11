@@ -388,6 +388,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         micOpened = false
         taskID = UUID().uuidString
         timeStart = Date().timeIntervalSince1970
+        hotContext = Hotwords.context()
         let t = URLSession.shared.webSocketTask(with: serverURL, protocols: ["binary"])
         ws = t
         t.resume()
@@ -423,10 +424,12 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         }
     }
 
+    var hotContext = ""
+
     func send(_ b64: String, final: Bool) {
         guard let t = ws else { return }
         let msg: [String: Any] = ["task_id": taskID, "source": "mic", "data": b64, "is_final": final,
-            "time_start": timeStart, "seg_duration": 60, "seg_overlap": 4, "context": "", "language": "auto"]
+            "time_start": timeStart, "seg_duration": 60, "seg_overlap": 4, "context": hotContext, "language": "auto"]
         guard let j = try? JSONSerialization.data(withJSONObject: msg), let s = String(data: j, encoding: .utf8) else { return }
         t.send(.string(s)) { _ in }
     }
@@ -460,7 +463,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     func finish(text: String) {
         overlay.hide()
         if cancelled { cancelled = false; ws = nil; setIdle(); return }
-        var out = text
+        var out = Hotwords.applyRules(text)
         while let l = out.last, "。.，,！!？?、；;".contains(l) { out.removeLast() }
         if out.isEmpty { say("没有识别到语音") } else { textDocumentProxy.insertText(out); gLog("已插入") }
         ws = nil

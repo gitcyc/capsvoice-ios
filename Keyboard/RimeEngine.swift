@@ -16,6 +16,7 @@ final class RimeEngine {
         guard want != schema else { return false }
         _ = a.pointee.select_schema(session, want)
         schema = want
+        UserDefaults(suiteName: groupID)?.set(want, forKey: "schemaActive")
         return true
     }
 
@@ -72,6 +73,7 @@ final class RimeEngine {
         let want = UserDefaults(suiteName: groupID)?.string(forKey: "schema") ?? "rime_ice_base"
         if a.pointee.select_schema(session, want) == 0 { _ = a.pointee.select_schema(session, "rime_ice") }
         schema = want
+        UserDefaults(suiteName: groupID)?.set(want, forKey: "schemaActive")
         ready = true
     }
 
