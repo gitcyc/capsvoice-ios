@@ -4,7 +4,7 @@ import Foundation
 //   本机：<App Group 或 Mac 的 Application Support>/journal/2026-12-11.md
 //   服务器：<WebDAV 文件夹>/journal/<设备名>/2026/12/2026-12-11.md（每台设备只写自己的文件夹，互不覆盖）
 // 每行一条：- 17:23 🎤 语音识别的文字 / - 17:24 ⌨️ 打字的文字
-// 不记录：验证码、银行卡号、电话、纯数字键盘的输入（密码框系统本来就不让第三方键盘用）
+// 全部记录（密码框里 iOS 会强制换成系统键盘，所以记不到）
 final class Journal {
     static let shared = Journal()
     private var buf = ""
@@ -79,22 +79,39 @@ final class Journal {
     }
 
     // MARK: 上传（每台设备只覆盖自己的文件，所以直接 PUT 整个文件）
-    func upload(force: Bool = false) {
-        guard enabled, !uploading, let dir, let root = WebDAVSync.shared.rootURL else { return }
+    // 结果写进 lastStatus，主 App 的「打字日记」页显示（键盘自动上传的结果也看得到）
+    var lastStatus: String { d?.string(forKey: "journalStatus") ?? "还没上传过" }
+
+    private func report(_ s: String, _ done: ((String) -> Void)?) {
+        let line = "\(s)（\(Self.timeF.string(from: Date()))）"
+        d?.set(line, forKey: "journalStatus")
+        done?(line)
+    }
+
+    func upload(force: Bool = false, done: ((String) -> Void)? = nil) {
+        guard enabled else { done?("记录已关闭"); return }
+        guard let dir else { done?("找不到日记文件夹"); return }
+        guard let root = WebDAVSync.shared.rootURL else {
+            done?("还没设置 WebDAV：请先到「WebDAV 同步」里填地址、用户名和密码"); return
+        }
+        guard !uploading else { done?("正在上传，请稍等"); return }
         let last = d?.double(forKey: "journalUploadAt") ?? 0
         if !force && Date().timeIntervalSince1970 - last < 300 { return }
-        let done = (d?.dictionary(forKey: "journalUploaded") as? [String: Double]) ?? [:]
+        let uploaded = (d?.dictionary(forKey: "journalUploaded") as? [String: Double]) ?? [:]
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
             .filter { $0.pathExtension == "md" }
-        let todo = files.filter { f in
-            let m = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
-            return m > (done[f.lastPathComponent] ?? 0)
+        func mtime(_ f: URL) -> Double {
+            (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
         }
-        guard !todo.isEmpty else { return }
+        let todo = files.filter { mtime($0) > (uploaded[$0.lastPathComponent] ?? 0) }
+        guard !todo.isEmpty else {
+            let at = last > 0 ? "上次上传 " + Self.timeF.string(from: Date(timeIntervalSince1970: last)) : "还没有记录"
+            done?("没有新内容（\(at)）"); return
+        }
         uploading = true
         let dev = device.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "device"
         Task {
-            var ok = done
+            var ok = uploaded, count = 0, problem: String?
             for f in todo.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 let name = f.lastPathComponent                 // 2026-12-11.md
                 let y = String(name.prefix(4)), m = String(name.dropFirst(5).prefix(2))
@@ -106,15 +123,27 @@ final class Journal {
                 guard let data = try? Data(contentsOf: f) else { continue }
                 var r = WebDAVSync.shared.req(folder.appendingPathComponent(name), "PUT")
                 r.setValue("text/markdown; charset=utf-8", forHTTPHeaderField: "Content-Type")
-                let mtime = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
-                if let (_, resp) = try? await URLSession.shared.upload(for: r, from: data),
-                   let c = (resp as? HTTPURLResponse)?.statusCode, (200..<300).contains(c) {
-                    ok[name] = mtime
+                let t = mtime(f)
+                do {
+                    let (_, resp) = try await URLSession.shared.upload(for: r, from: data)
+                    let c = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    if (200..<300).contains(c) { ok[name] = t; count += 1 }
+                    else if c == 401 { problem = "用户名或密码不对（开了两步验证要用应用密码）" }
+                    else if c == 404 || c == 409 { problem = "服务器上找不到这个文件夹，请检查 WebDAV 地址（HTTP \(c)）" }
+                    else { problem = "服务器返回 HTTP \(c)" }
+                } catch {
+                    problem = "连不上服务器：\(error.localizedDescription)"
                 }
+                if problem != nil { break }
             }
             self.d?.set(ok, forKey: "journalUploaded")
-            self.d?.set(Date().timeIntervalSince1970, forKey: "journalUploadAt")
+            if count > 0 { self.d?.set(Date().timeIntervalSince1970, forKey: "journalUploadAt") }
             self.uploading = false
+            if let problem {
+                self.report("上传失败：\(problem)" + (count > 0 ? "（已传 \(count) 个）" : ""), done)
+            } else {
+                self.report("已上传 \(count) 个文件到 journal/\(self.device)/", done)
+            }
         }
     }
 }

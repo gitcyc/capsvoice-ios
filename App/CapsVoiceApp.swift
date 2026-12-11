@@ -509,6 +509,8 @@ struct JournalPage: View {
     @State private var on = Journal.shared.enabled
     @State private var name = Journal.shared.device
     @State private var today = ""
+    @State private var status = ""
+    @State private var busy = false
     var body: some View {
         Form {
             Section {
@@ -518,17 +520,31 @@ struct JournalPage: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit { Journal.shared.device = name }
             } footer: {
-                Text("语音识别（🎤）和拼音、英文打字（⌨️）都会记下来，每天一个文件，键盘收起时上传到 WebDAV 的 journal/\(name)/ 文件夹。验证码、银行卡、电话和纯数字键盘不记录；密码框系统本来就不让第三方键盘使用。设备名用来区分不同手机，例如 iPhone17、iPhone15。")
+                Text("语音识别（🎤）和拼音、英文打字（⌨️）都会记下来，每天一个文件，键盘收起时上传到 WebDAV 的 journal/\(name)/ 文件夹。密码框里 iOS 会强制换成系统键盘，所以那里的内容记不到。设备名用来区分不同手机，例如 iPhone17、iPhone15。")
             }
             Section {
-                Button("立即上传") { Journal.shared.device = name; Journal.shared.upload(force: true) }
+                Button {
+                    Journal.shared.device = name
+                    busy = true; status = "上传中…"
+                    Journal.shared.upload(force: true) { s in
+                        DispatchQueue.main.async { status = s; busy = false; load() }
+                    }
+                } label: {
+                    HStack {
+                        Text(busy ? "上传中…" : "立即上传")
+                        if busy { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(busy)
+            } footer: {
+                Text(status).foregroundStyle(status.hasPrefix("上传失败") || status.hasPrefix("还没设置") ? .red : .secondary)
             }
             Section("今天") {
                 Text(today.isEmpty ? "还没有记录" : today).font(.footnote.monospaced()).textSelection(.enabled)
             }
         }
         .navigationTitle("打字日记")
-        .onAppear { load() }
+        .onAppear { load(); if status.isEmpty { status = "最近一次：" + Journal.shared.lastStatus } }
         .onDisappear { Journal.shared.device = name }
     }
     func load() {

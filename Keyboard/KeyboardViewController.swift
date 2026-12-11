@@ -242,19 +242,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     // 往输入框写字都走这里，顺便记进打字日记
     func put(_ s: String, voice: Bool = false) {
         textDocumentProxy.insertText(s)
-        guard !privateField else { return }
         if voice { Journal.shared.voice(s) } else { Journal.shared.typed(s) }
-    }
-
-    // 验证码、银行卡、电话、纯数字键盘不记录
-    var privateField: Bool {
-        let p = textDocumentProxy
-        if let t = p.textContentType ?? nil {
-            if [.oneTimeCode, .creditCardNumber, .password, .newPassword, .telephoneNumber].contains(t) { return true }
-            if #available(iOS 17.0, *), [.creditCardSecurityCode, .creditCardExpiration].contains(t) { return true }
-        }
-        if let k = p.keyboardType, [.numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad].contains(k) { return true }
-        return p.isSecureTextEntry ?? false
     }
 
     func keyFired(_ k: KeyKind) {
