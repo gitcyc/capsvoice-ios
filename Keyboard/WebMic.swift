@@ -51,22 +51,30 @@ final class WebMic: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigation
     function b64(f32){ const u=new Uint8Array(f32.buffer); let s=''; for(let i=0;i<u.length;i+=0x8000){ s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); } return btoa(s); }
     function down(buf, from){ if(from===16000) return buf; const r=from/16000, len=Math.floor(buf.length/r), out=new Float32Array(len);
       for(let i=0;i<len;i++){ const a=Math.floor(i*r), b=Math.min(buf.length, Math.floor((i+1)*r)); let s=0; for(let j=a;j<b;j++) s+=buf[j]; out[i]=s/Math.max(1,b-a);} return out; }
+    let want=false;
+    function cleanup(){ try{ if(node){node.disconnect();} if(src){src.disconnect();} if(stream){stream.getTracks().forEach(t=>t.stop());} if(ctx){ctx.close();} }catch(e){} node=src=stream=ctx=null; }
     async function startMic(){
+      want=true;
       try{
         n=0;
-        stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}});
+        const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}});
+        if(!want){ st.getTracks().forEach(t=>t.stop()); post({log:'麦克风打开前已松手，立即关闭'}); return; }
+        stream = st;
         ctx = new (window.AudioContext||window.webkitAudioContext)();
         await ctx.resume();
+        if(!want){ cleanup(); post({log:'麦克风打开前已松手，立即关闭'}); return; }
         post({log:'麦克风已打开, 采样率 '+ctx.sampleRate});
         src = ctx.createMediaStreamSource(stream);
         node = ctx.createScriptProcessor(4096,1,1);
-        node.onaudioprocess = e => { const raw=e.inputBuffer.getChannelData(0); let q=0; for(let i=0;i<raw.length;i+=4){q+=raw[i]*raw[i];} const lvl=Math.sqrt(q/(raw.length/4)); const d=down(raw, ctx.sampleRate); n+=d.length; post({pcm:b64(new Float32Array(d)), lvl:lvl}); };
+        node.onaudioprocess = e => { if(!want) return; const raw=e.inputBuffer.getChannelData(0); let q=0; for(let i=0;i<raw.length;i+=4){q+=raw[i]*raw[i];} const lvl=Math.sqrt(q/(raw.length/4)); const d=down(raw, ctx.sampleRate); n+=d.length; post({pcm:b64(new Float32Array(d)), lvl:lvl}); };
         src.connect(node); node.connect(ctx.destination);
       }catch(e){ post({log:'getUserMedia 失败: '+e.name+' '+e.message}); }
     }
     async function stopMic(){
-      try{ if(node){node.disconnect();} if(src){src.disconnect();} if(stream){stream.getTracks().forEach(t=>t.stop());} if(ctx){await ctx.close();} }catch(e){}
-      post({log:'麦克风已关闭, 共 '+(n/16000).toFixed(1)+' 秒'}); node=src=stream=ctx=null;
+      want=false;
+      const had = !!stream;
+      cleanup();
+      post({log: had ? '麦克风已关闭, 共 '+(n/16000).toFixed(1)+' 秒' : '麦克风已关闭（还没打开）'});
     }
     </script></body></html>
     """

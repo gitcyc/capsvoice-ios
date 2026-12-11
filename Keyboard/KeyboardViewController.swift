@@ -49,6 +49,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     var timeStart = 0.0
     var micOpened = false
     var pressing = false
+    var pressStart = Date()
     var releasePending = false
     let haptic = UIImpactFeedbackGenerator(style: .medium)
     let overlay = VoiceOverlay()
@@ -250,13 +251,16 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
     }
 
     // MARK: 语音（按住说话）
+    let talkIconColor = UIColor(red: 0x8C / 255.0, green: 0xC7 / 255.0, blue: 0xB5 / 255.0, alpha: 1)   // 青瓷 #8CC7B5
+    var idleTalkColor: UIColor { traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor(white: 0.45, alpha: 1) }
+
     func setIdle() {
         mode = .idle
         mic.isEnabled = true
         mic.setTitle(nil, for: .normal)
         mic.accessibilityLabel = "按住说话"
-        mic.setImage(waveIcon(UIColor(red: 0x8C / 255.0, green: 0xC7 / 255.0, blue: 0xB5 / 255.0, alpha: 1), size: 16), for: .normal)   // 青瓷 #8CC7B5
-        mic.backgroundColor = traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor(white: 0.45, alpha: 1)
+        mic.setImage(waveIcon(talkIconColor, size: 16), for: .normal)
+        mic.backgroundColor = idleTalkColor
         mic.layer.cornerRadius = 12
     }
 
@@ -295,6 +299,7 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         guard mode == .idle else { return }
         if composing { rimeKey(0xff0d) }
         pressing = true
+        pressStart = Date()
         releasePending = false
         cancelled = false
         haptic.impactOccurred()
@@ -318,7 +323,9 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         guard pressing else { return }
         pressing = false
         haptic.impactOccurred(intensity: 0.5)
-        if overlay.cancelling { cancelVoice(); return }
+        mic.backgroundColor = idleTalkColor
+        mic.setImage(waveIcon(talkIconColor, size: 16), for: .normal)
+        if overlay.cancelling || Date().timeIntervalSince(pressStart) < 0.35 { cancelVoice(); return }
         overlay.recognizing()
         switch mode {
         case .web: stopWeb()
