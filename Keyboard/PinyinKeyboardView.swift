@@ -17,6 +17,8 @@ final class PinyinKeyboardView: UIView {
     var chinese = true { didSet { if chinese != oldValue { rebuild() } } }
     var returnTitle = "换行" { didSet { if returnTitle != oldValue { rebuild() } } }
     var returnBlue = false { didSet { if returnBlue != oldValue { rebuild() } } }
+    // 网址栏、邮箱等输入框：系统键盘底排在空格和换行之间多出 "."（或 "@"、"."）
+    var bottomExtras: [String] = [] { didSet { if bottomExtras != oldValue { rebuild() } } }
 
     // ---- 尺寸（集中在这里，方便对照系统键盘微调）----
     // 以下数值量自 iPhone 15 Pro Max 系统拼音键盘截图（iOS 27.2，430pt 宽）
@@ -95,7 +97,7 @@ final class PinyinKeyboardView: UIView {
             } else if k.title.hasPrefix("sf:") {
                 let iv = UIImageView(image: UIImage(systemName: String(k.title.dropFirst(3)),
                                                      withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)))
-                iv.tintColor = dark ? .white : .black
+                iv.tintColor = (k.kind == .ret && returnBlue) ? .white : (dark ? .white : .black)
                 iv.contentMode = .center; iv.frame = v.bounds
                 v.addSubview(iv)
             } else {
@@ -104,7 +106,10 @@ final class PinyinKeyboardView: UIView {
                 l.text = k.title
                 l.textColor = (k.kind == .ret && returnBlue) ? .white : (dark ? .white : .black)
                 switch k.kind {
-                case .letter: l.font = .systemFont(ofSize: 25)
+                case .letter:
+                    l.font = .systemFont(ofSize: 25)
+                    // 截图实测：系统键盘的字母比键框正中高 2.33pt（26 个字母一致）
+                    l.frame = v.bounds.offsetBy(dx: 0, dy: -2.33)
                 case .char: l.font = .systemFont(ofSize: k.title.count > 1 ? 18 : 23)
                 default: l.font = .systemFont(ofSize: 16)
                 }
@@ -144,8 +149,13 @@ final class PinyinKeyboardView: UIView {
         func bottom(_ first: KeyKind, _ t: String) {
             add(first, side, b, 3, t, true)
             let sx = side + b + g
-            add(.space, sx, W - side - rw - g - sx, 3, chinese ? "space:拼" : "space:英", false)
-            add(.ret, W - side - rw, rw, 3, returnTitle, true)
+            // 量自 17 Pro Max 网址栏：. 与字母键同宽，⏎ 缩到 70pt（440pt 屏）
+            let r = bottomExtras.isEmpty ? rw : 70 * W / 440
+            let extrasW = CGFloat(bottomExtras.count) * (k + g)
+            add(.space, sx, W - side - r - g - sx - extrasW, 3, chinese ? "space:拼" : "space:英", false)
+            var x = W - side - r - extrasW
+            for e in bottomExtras { add(.char(e), x, k, 3, e, false); x += k + g }
+            add(.ret, W - side - r, r, 3, returnTitle, true)
         }
         switch page {
         case .letters:

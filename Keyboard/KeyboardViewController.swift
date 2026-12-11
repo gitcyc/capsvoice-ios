@@ -204,14 +204,19 @@ class KeyboardViewController: UIInputViewController, PinyinKeyboardDelegate {
         switch textDocumentProxy.returnKeyType ?? .default {
         case .send: t = "发送"
         case .search, .google, .yahoo: t = "搜索"
-        case .go, .route: t = "前往"
+        case .go, .route: t = "sf:arrow.right"   // 系统键盘在网址栏显示蓝色箭头
         case .done: t = "完成"
         case .next: t = "下一项"
         case .join: t = "加入"
         default: t = "sf:return.left"
         }
         kb.returnTitle = t
-        kb.returnBlue = !t.hasPrefix("sf:")
+        kb.returnBlue = t != "sf:return.left"
+        switch textDocumentProxy.keyboardType ?? .default {
+        case .URL, .webSearch: kb.bottomExtras = ["."]
+        case .emailAddress: kb.bottomExtras = ["@", "."]
+        default: kb.bottomExtras = []
+        }
     }
 
     @objc func modeTap() { keyFired(.mode) }
