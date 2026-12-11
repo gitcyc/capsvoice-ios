@@ -16,7 +16,15 @@ enum Hotwords {
 
     static func groupID() -> String { Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? "" }
 
+    // Mac 版没有 App Group，用自己的文件夹和普通设置
+    static var dirOverride: URL?
+    static var defaults: UserDefaults? { dirOverride != nil ? .standard : UserDefaults(suiteName: groupID()) }
+
     static var dir: URL? {
+        if let d = dirOverride {
+            try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            return d
+        }
         guard let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID()) else { return nil }
         let d = base.appendingPathComponent("hotwords", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)

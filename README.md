@@ -96,7 +96,9 @@ cp .env.local.example .env.local     # 填 TeamID、Bundle 前缀、手机 UDID
 - 没有边说边出字，松开后才出结果（CapsWriter 当前的分段设置如此）。
 - 出门在外要用自己的 VPN 回家才能用语音；拼音打字不受影响。
 - 雾凇拼音里依赖 Lua 脚本的功能暂时没有：日期时间（rq）、计算器、农历、金额大写、以词定字、简繁切换。
-- 还没有：热词、快捷短语、多设备同步、九宫格、双拼、表情面板、剪贴板。
+- 热词与替换规则（与 CapsWriter 同格式），经 WebDAV 在 iPhone、Windows、Mac 之间增量同步，见 [docs/hotwords.md](docs/hotwords.md)
+- Mac 菜单栏语音输入：按住右 Option 说话，见 [docs/mac.md](docs/mac.md)
+- 还没有：快捷短语、九宫格、双拼、表情面板、剪贴板。
 - 免费签名每 7 天过期。
 - 只在两台 iPhone 上测过，耗电没测。
 
@@ -106,7 +108,7 @@ cp .env.local.example .env.local     # 填 TeamID、Bundle 前缀、手机 UDID
 - [x] 按住说话（浮层卡片、上滑取消）
 - [x] 26 键拼音，键位按系统键盘实测
 - [x] 雾凇拼音、联想、学习
-- [ ] 热词总表：服务端放一份 CapsWriter 格式的热词，电脑客户端和手机共用；手机做替换，并把热词作为提示词交给模型
+- [x] 热词总表：CapsWriter 格式，经 WebDAV 在各设备间同步；热词作为提示词交给模型，规则在本机替换
 - [ ] 打字记忆和快捷短语在多台设备间同步（经家里的服务器，免费账号用不了 iCloud）
 - [ ] 把 Lua 插件编进引擎，恢复雾凇的日期、计算器等功能
 - [ ] 服务端地址在 App 里设置

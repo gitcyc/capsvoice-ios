@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import Security
 
 // 热词通过 WebDAV 增量同步（三方合并）
@@ -12,7 +13,7 @@ final class WebDAVSync: ObservableObject {
     @Published var status = "未同步"
     @Published var busy = false
 
-    private let d = UserDefaults(suiteName: Hotwords.groupID())
+    private var d: UserDefaults? { Hotwords.defaults }
     var folder: String {
         get { d?.string(forKey: "davURL") ?? "" }
         set { d?.set(newValue, forKey: "davURL") }
