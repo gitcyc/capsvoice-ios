@@ -36,11 +36,13 @@ CapsWriter 电脑端用音素模糊匹配别名；手机和 Mac 只做别名的�
 ```powershell
 # 第一次：填 CapsWriter 文件夹、WebDAV 地址、用户名密码（密码用 Windows 加密保存）
 powershell -ExecutionPolicy Bypass -File hotword-sync.ps1 -Setup
-# 每周一上午 9 点自动同步（错过就在开机后补上）
+# 每周一上午 9 点自动同步热词、上传语音日记（错过就在开机后补上）
 powershell -ExecutionPolicy Bypass -File hotword-sync.ps1 -Schedule
 ```
 
-CapsWriter 会自动重新读取改过的热词文件。日志在 `%APPDATA%\CapsVoiceSync\sync.log`。
+CapsWriter 会自动重新读取改过的热词文件。
+
+脚本还会把 CapsWriter 的语音日记（`2026\05\21.md`）上传到 `journal/<设备名>/2026/05/2026-05-21.md`，只传 `.md`，不传 `assets` 录音，只传新增或改过的。日志在 `%APPDATA%\CapsVoiceSync\sync.log`。
 
 ### Mac
 
