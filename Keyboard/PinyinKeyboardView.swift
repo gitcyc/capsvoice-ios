@@ -230,7 +230,7 @@ final class PinyinKeyboardView: UIView {
                 longFired = false
                 longTimer?.invalidate()
                 let id = ObjectIdentifier(t)
-                longTimer = Timer.scheduledTimer(withTimeInterval: kind == .space ? 0.3 : 0.45, repeats: false) { [weak self] _ in
+                longTimer = Timer.scheduledTimer(withTimeInterval: kind == .space ? 0.2 : 0.45, repeats: false) { [weak self] _ in
                     guard let self, self.active[id] == i else { return }
                     self.longFired = true
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
