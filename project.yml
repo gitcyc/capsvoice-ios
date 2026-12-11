@@ -12,7 +12,7 @@ targets:
   CapsVoice:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     entitlements:
       path: App/CapsVoice.entitlements
       properties:
@@ -39,7 +39,13 @@ targets:
   CapsKeyboard:
     type: app-extension
     platform: iOS
-    sources: [Keyboard]
+    sources:
+      - Shared
+      - path: Keyboard
+        excludes: [RimeShared]
+      - path: Keyboard/RimeShared
+        type: folder
+        buildPhase: resources
     entitlements:
       path: Keyboard/CapsKeyboard.entitlements
       properties:
@@ -64,3 +70,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_PREFIX}.capsvoice.keyboard"
+        SWIFT_OBJC_BRIDGING_HEADER: Keyboard/Rime-Bridging.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/Vendor/rime/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/Vendor/rime/lib
+        OTHER_LDFLAGS: [-lrime, -lleveldb, -lmarisa, -lopencc, -lyaml-cpp, -lc++]

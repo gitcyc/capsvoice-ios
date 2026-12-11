@@ -3,8 +3,6 @@ import Network
 import AVFoundation
 
 let groupID = Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? ""
-// 改成你自己的 CapsWriter 服务端地址（端口默认 6016）
-let serverURL = URL(string: "ws://192.168.0.39:6016")!
 
 func appLog(_ s: String) {
     let d = UserDefaults(suiteName: groupID)

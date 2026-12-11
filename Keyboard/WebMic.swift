@@ -7,6 +7,7 @@ final class WebMic: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigation
     var onLog: ((String) -> Void)?
     var onChunk: ((String) -> Void)?   // base64 float32 16k mono
     var onReady: (() -> Void)?
+    var onLevel: ((Double) -> Void)?
     private var loaded = false
 
     override init() {
@@ -40,6 +41,7 @@ final class WebMic: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigation
         guard let d = m.body as? [String: Any] else { return }
         if let l = d["log"] as? String { onLog?(l) }
         if let p = d["pcm"] as? String { onChunk?(p) }
+        if let v = d["lvl"] as? Double { onLevel?(v) }
     }
 
     static let html = """
@@ -58,7 +60,7 @@ final class WebMic: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigation
         post({log:'麦克风已打开, 采样率 '+ctx.sampleRate});
         src = ctx.createMediaStreamSource(stream);
         node = ctx.createScriptProcessor(4096,1,1);
-        node.onaudioprocess = e => { const d=down(e.inputBuffer.getChannelData(0), ctx.sampleRate); n+=d.length; post({pcm:b64(new Float32Array(d))}); };
+        node.onaudioprocess = e => { const raw=e.inputBuffer.getChannelData(0); let q=0; for(let i=0;i<raw.length;i+=4){q+=raw[i]*raw[i];} const lvl=Math.sqrt(q/(raw.length/4)); const d=down(raw, ctx.sampleRate); n+=d.length; post({pcm:b64(new Float32Array(d)), lvl:lvl}); };
         src.connect(node); node.connect(ctx.destination);
       }catch(e){ post({log:'getUserMedia 失败: '+e.name+' '+e.message}); }
     }

@@ -9,3 +9,8 @@ App/Info.plist
 App/*.entitlements
 Keyboard/Info.plist
 Keyboard/*.entitlements
+
+# Rime 引擎和词库（编译产物、各自许可证，不提交）
+Vendor/
+Keyboard/RimeShared/
+.deps/
